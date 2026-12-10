@@ -13,6 +13,11 @@ on:
         description: "Leave empty: the version comes from the VERSION file"
         required: false
         default: ""
+      mac:
+        description: "Mac for the iPhone build (if one waits too long in the queue, run again with the other)"
+        type: choice
+        options: [macos-15, macos-15-intel]
+        default: macos-15
 permissions:
   contents: read
 concurrency:
@@ -118,7 +123,8 @@ jobs:
   apple:
     name: iPhone app (unsigned) and Swift package
     needs: check
-    runs-on: macos-15-intel
+    # REGISTER: Apple silicon by default; Intel (2026-11-30, when Apple silicon was full) can be picked in Run workflow.
+    runs-on: ${{ github.event.inputs.mac || 'macos-15' }}
     timeout-minutes: 80
     steps:
       - uses: actions/checkout@v7
