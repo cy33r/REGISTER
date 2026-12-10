@@ -16,7 +16,7 @@ on:
       mac:
         description: "Mac for the iPhone build (GitHub cancels it after 15 min without a free Mac: run again with another)"
         type: choice
-        options: [macos-15, macos-26, macos-15-intel, macos-14]
+        options: [macos-15, macos-26, macos-15-intel]
         default: macos-15
 permissions:
   contents: read
