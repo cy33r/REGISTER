@@ -112,6 +112,27 @@ class SmsRepo(private val ctx: Context) {
         -1
     }
 
+    /**
+     * REGISTER: exactly these texts read (an iPhone conversation can be part of an Android thread shared by a bulk
+     * text, so thread / upTo would miss them or mark someone else's). Returns the rows written, -1 when refused.
+     */
+    fun markReadIds(ids: List<Long>): Int = try {
+        val v = android.content.ContentValues().apply { put("read", 1); put("seen", 1) }
+        ids.filter { it > 0 }.chunked(200).sumOf { chunk ->
+            ctx.contentResolver.update(uri, v, "_id IN (${chunk.joinToString(",")}) AND read = 0 AND type = 1", null)
+        }
+    } catch (t: Throwable) {
+        Log.w("Tether", "mark read refused: ${t.message}")
+        -1
+    }
+
+    fun unreadCountIds(ids: List<Long>): Int = ids.filter { it > 0 }.chunked(200).sumOf { chunk ->
+        try {
+            ctx.contentResolver.query(uri, arrayOf("_id"), "_id IN (${chunk.joinToString(",")}) AND read = 0 AND type = 1", null, null)
+                ?.use { it.count } ?: 0
+        } catch (t: Throwable) { 0 }
+    }
+
     fun unreadCount(thread: Long, upTo: Long = Long.MAX_VALUE): Int = try {
         ctx.contentResolver.query(uri, arrayOf("_id"), "thread_id = ? AND _id <= ? AND read = 0 AND type = 1",
             arrayOf(thread.toString(), upTo.toString()), null)

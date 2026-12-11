@@ -132,7 +132,7 @@ final class AppModel {
     private(set) var contactImport: ContactImportRun?
     @PerceptionIgnored private var importTimeout: Task<Void, Never>?
     /// Conversations read while the link was down: thread → newest id read, sent on reconnect.
-    @PerceptionIgnored private var pendingRead: [Int64: Int64] = [:]
+    @PerceptionIgnored private var pendingRead: [Int64: SmsRead] = [:]
     /// Mobile data / hotspot / Bluetooth tethering on the Android phone; nil until first asked.
     var net: NetState?
     /// The switch that was just flipped and has not been confirmed yet ("data", "hotspot", "bt").
@@ -171,8 +171,13 @@ final class AppModel {
     private(set) var nameIndex: [String: String] = [:]
     private(set) var photoIndex: [String: String] = [:]
 
+    private static func splitShared(_ snapshot: Snapshot) -> Snapshot {
+        var d = snapshot; d.sms = SharedThreads.split(d.sms); return d
+    }
+
     private init() {
-        data = AppModel.demoMode || AppModel.runningTests ? Snapshot() : store.load()
+        // REGISTER: one conversation per person (see SharedThreads).
+        data = AppModel.demoMode || AppModel.runningTests ? Snapshot() : AppModel.splitShared(store.load())
         link = TetherLink(store: identity, restoreID: "app.tether.central")
         extensionPort = LinkExtensionPort(link: link)
         link.delegate = LinkBridge.shared
@@ -249,7 +254,10 @@ final class AppModel {
 
     func thread(for address: String) -> Int64? {
         let key = PhoneNumber.matchKey(address)
-        return data.sms.last(where: { PhoneNumber.matchKey($0.addr) == key })?.thread
+        // REGISTER: the person's own conversation before their part of a bulk text (SharedThreads); a reply sent from
+        // either goes to them, and Android files it in their own thread.
+        return data.sms.last(where: { PhoneNumber.matchKey($0.addr) == key && !SharedThreads.isVirtual($0.thread) })?.thread
+            ?? data.sms.last(where: { PhoneNumber.matchKey($0.addr) == key })?.thread
     }
 
     func name(for number: String) -> String? { nameIndex[PhoneNumber.matchKey(number)] }
@@ -300,14 +308,19 @@ final class AppModel {
     func markRead(thread: Int64) {
         // REGISTER: read here, so its notifications leave Notification Centre (they stayed until opened one by one).
         clearNotifications(thread: thread)
-        let newest = data.sms.filter { $0.thread == thread }.map(\.id).max() ?? 0
+        let mine = data.sms.filter { $0.thread == thread }
+        let newest = mine.map(\.id).max() ?? 0
         if (data.readUpTo[thread] ?? 0) < newest {
             data.readUpTo[thread] = newest
             // Read here means read everywhere: the Android phone and the other device follow.
             // (Placeholder ids of messages still being sent are negative and never the newest real id.)
+            // REGISTER: the texts themselves go too, so only this person's texts are marked on the Android phone
+            // (this conversation can be one person's part of a thread shared by a bulk text).
             if newest > 0 {
-                if linkState.isConnected { send(MsgType.smsRead, SmsRead(thread: thread, upTo: newest)) }
-                else { pendingRead[thread] = newest }
+                let unread = mine.filter { $0.incoming && !$0.read && $0.id > 0 }.map(\.id)
+                let r = SmsRead(thread: SharedThreads.real(thread), upTo: newest, ids: unread.isEmpty ? nil : unread)
+                if linkState.isConnected { send(MsgType.smsRead, r) }
+                else { pendingRead[thread] = r }
             }
             persist()
             Notifications.shared.updateBadge(unreadTotal + missedCount)
@@ -329,7 +342,7 @@ final class AppModel {
     // MARK: delete, mute, block (the Android phone does it and tells every client)
 
     var blockLists: BlockLists { data.lists ?? BlockLists() }
-    func isMuted(_ thread: Int64) -> Bool { blockLists.muted.contains(thread) }
+    func isMuted(_ thread: Int64) -> Bool { blockLists.muted.contains(SharedThreads.real(thread)) }
     func isBlocked(_ number: String) -> Bool { blockLists.isBlocked(number) }
 
     private func requireLink() -> Bool {
@@ -344,6 +357,14 @@ final class AppModel {
             applyDeleted(ids: [], thread: thread); return
         }
         guard requireLink() else { return }
+        if SharedThreads.isVirtual(thread) {
+            // REGISTER: one person's part of a thread shared by a bulk text: only their texts, not everyone's.
+            let ids = data.sms.filter { $0.thread == thread }.map(\.id)
+            let real = ids.filter { $0 > 0 }
+            send(MsgType.smsDelete, SmsDelete(ids: real), expectReply: true)
+            applyDeleted(ids: ids, thread: thread)
+            return
+        }
         send(MsgType.smsDelete, SmsDelete(thread: thread), expectReply: true)
         applyDeleted(ids: [], thread: thread)   // at once; the phone's answer confirms (or the next sync restores)
     }
@@ -364,9 +385,13 @@ final class AppModel {
 
     private func applyDeleted(ids: [Int64], thread: Int64?) {
         let gone = Set(ids)
-        data.sms.removeAll { gone.contains($0.id) || (thread != nil && $0.thread == thread) }
+        // A thread from the Android phone takes the conversations split from it too (SharedThreads).
+        let hit: (Int64) -> Bool = { t in thread != nil && (t == thread || (!SharedThreads.isVirtual(thread!) && SharedThreads.real(t) == thread)) }
+        let threads = Set(data.sms.map(\.thread).filter(hit))
+        data.sms.removeAll { gone.contains($0.id) || hit($0.thread) }
+        data.sms = SharedThreads.split(data.sms)
         smsIndex = [:]
-        if let thread { data.readUpTo[thread] = nil; Notifications.shared.clearSms(thread: thread) }
+        for t in threads.union(thread.map { [$0] } ?? []) { data.readUpTo[t] = nil; Notifications.shared.clearSms(thread: t) }
         if !ids.isEmpty { Notifications.shared.clearSms(ids: ids) }
         persist()
         Notifications.shared.updateBadge(unreadTotal + missedCount)
@@ -397,8 +422,11 @@ final class AppModel {
         send(MsgType.listsSet, ListsSet(what: "block", num: number, on: on), expectReply: true)
     }
 
-    func setMuted(_ thread: Int64, _ on: Bool) {
+    func setMuted(_ conversation: Int64, _ on: Bool) {
         guard requireLink() else { return }
+        // A bulk text's shared thread is muted as a whole: the Android phone knows only its thread.
+        let thread = SharedThreads.real(conversation)
+        if on { Notifications.shared.clearSms(thread: conversation) }
         var l = blockLists
         l.muted.removeAll { $0 == thread }
         if on { l.muted.append(thread); Notifications.shared.clearSms(thread: thread) }
@@ -504,12 +532,12 @@ final class AppModel {
                                            client: ClientHello(kind: Platform.kind, name: Platform.clientName),
                                            caps: extensions.caps.isEmpty ? nil : extensions.caps))
         // Conversations read while out of reach.
-        for (thread, upTo) in pendingRead { send(MsgType.smsRead, SmsRead(thread: thread, upTo: upTo)) }
+        for (_, r) in pendingRead { send(MsgType.smsRead, r) }
         pendingRead.removeAll()
         // Once: everything read on this device before read state was shared with the Android phone.
         if !UserDefaults.standard.bool(forKey: "readStateBackfilled") {
             UserDefaults.standard.set(true, forKey: "readStateBackfilled")
-            for (thread, upTo) in data.readUpTo where upTo > 0 { send(MsgType.smsRead, SmsRead(thread: thread, upTo: upTo)) }
+            for (thread, upTo) in data.readUpTo where upTo > 0 && thread >= 0 { send(MsgType.smsRead, SmsRead(thread: thread, upTo: upTo)) }
         }
     }
 
@@ -862,10 +890,20 @@ final class AppModel {
             case MsgType.smsRead:
                 // Read on the other device (or re-announced): clear the unread marks here too.
                 let r = try Control.body(SmsRead.self, from: payload)
-                if (data.readUpTo[r.thread] ?? 0) < r.upTo {
-                    data.readUpTo[r.thread] = r.upTo
+                // REGISTER: by the texts named (one person's part of a shared thread), else the whole Android thread
+                // with every conversation split from it.
+                let named = Set(r.ids ?? [])
+                let targets = Set(data.sms.filter { named.isEmpty ? SharedThreads.real($0.thread) == r.thread : named.contains($0.id) }.map(\.thread))
+                var changed = false
+                for t in targets.isEmpty ? [r.thread] : Array(targets) where (data.readUpTo[t] ?? 0) < r.upTo {
+                    let upTo = named.isEmpty ? r.upTo : (data.sms.filter { $0.thread == t && named.contains($0.id) }.map(\.id).max() ?? 0)
+                    guard upTo > (data.readUpTo[t] ?? 0) else { continue }
+                    data.readUpTo[t] = upTo
+                    clearNotifications(thread: t)
+                    changed = true
+                }
+                if changed {
                     persist()
-                    clearNotifications(thread: r.thread)
                     Notifications.shared.updateBadge(unreadTotal + missedCount)
                 }
             case MsgType.smsUnread:
@@ -897,6 +935,8 @@ final class AppModel {
                 let l = try Control.body(BlockLists.self, from: payload)
                 if let err = l.err { lastError = err }
                 data.lists = l
+                let muted = Set(l.muted)
+                for t in Set(data.sms.map(\.thread)) where muted.contains(SharedThreads.real(t)) { Notifications.shared.clearSms(thread: t) }
                 for t in l.muted { Notifications.shared.clearSms(thread: t) }
                 persist()
             case MsgType.syncIds:
@@ -1049,15 +1089,20 @@ final class AppModel {
         guard !sms.isEmpty else { return }
         var arr = data.sms
         if smsIndex.count != arr.count { smsIndex = Dictionary(arr.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { a, _ in a }) }
-        var fresh: [Sms] = []
+        var fresh: [Int64] = []
         for m in sms {
-            if let i = smsIndex[m.id] { arr[i] = m } else { smsIndex[m.id] = arr.count; arr.append(m); fresh.append(m) }
+            if let i = smsIndex[m.id] { arr[i] = m } else { smsIndex[m.id] = arr.count; arr.append(m); fresh.append(m.id) }
         }
+        // REGISTER: a bulk text's thread, one conversation per person (same order, so smsIndex still holds).
+        arr = SharedThreads.split(arr)
+        let freshIds = Set(fresh)
+        let freshSms = arr.filter { freshIds.contains($0.id) }
         // Drop local placeholders (negative ids) that the provider has now confirmed (same address + body).
         if arr.contains(where: { $0.id < 0 }) {
             // A provider row confirms a placeholder only if it was written after the placeholder (minus clock skew),
             // so an old identical text ("Ok") in history does not swallow a new one.
-            let outgoing = sms.filter { !$0.incoming }
+            let given = Set(sms.map(\.id))
+            let outgoing = arr.filter { $0.id > 0 && given.contains($0.id) && !$0.incoming }
             if !outgoing.isEmpty {
                 arr.removeAll { p in
                     guard p.id < 0, let real = outgoing.first(where: { $0.date >= p.date - 120_000 && PhoneNumber.matchKey($0.addr) == PhoneNumber.matchKey(p.addr) && $0.body == p.body }) else { return false }
@@ -1073,17 +1118,24 @@ final class AppModel {
         if remember {
             // Texts only (textSim): a call keeps the SIM picked in the conversation (threadSim), as SIM for calls says.
             var texts = data.textSim ?? [:]
-            for m in fresh.sorted(by: { $0.date < $1.date }) where m.incoming {
+            for m in freshSms.sorted(by: { $0.date < $1.date }) where m.incoming {
                 let key = PhoneNumber.matchKey(m.addr)
                 if let s = m.sub, s >= 0, !key.isEmpty { texts[key] = s }
             }
             data.textSim = texts
         }
         persist()
+        // REGISTER: one-time codes of texts from the last minutes, for AutoFill (the REGISTER Codes extension).
+        let codesSince = Int64((Date().timeIntervalSince1970 - CodeStore.maxAge) * 1000)
+        for m in freshSms where m.incoming && m.date > codesSince && !isBlocked(m.addr) {
+            if let code = OneTimeCode.extract(from: m.body) {
+                CodeStore.add(.init(code: code, from: name(for: m.addr) ?? formatted(m.addr), date: m.date))
+            }
+        }
         if notify {
             // Only texts that are still unread and recent: a reconnect must not replay old or already-read ones.
             let recent = Int64(Date().addingTimeInterval(-6 * 3600).timeIntervalSince1970 * 1000)
-            for m in fresh where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) {
+            for m in freshSms where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) {
                 Notifications.shared.showSms(m, from: displayName(m.addr), photo: photo(for: m.addr), sim: simName(m.sub))
             }
             Notifications.shared.updateBadge(unreadTotal + missedCount)
