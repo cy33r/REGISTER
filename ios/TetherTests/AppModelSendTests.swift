@@ -145,9 +145,30 @@ final class AppModelSendTests: XCTestCase {
         sent.clear()
         m.markRead(thread: 1)
         XCTAssertEqual(sent.of(MsgType.smsRead).count, 1)
-        sent.last(MsgType.smsRead)!.body(is: #"{"thread":1,"upTo":2}"#)
+        sent.last(MsgType.smsRead)!.body(is: #"{"thread":1,"upTo":2,"ids":[1,2]}"#)
         m.markRead(thread: 1)
         XCTAssertEqual(sent.of(MsgType.smsRead).count, 1, "already read: nothing new to say")
+    }
+
+    /// REGISTER: a bulk text's Android thread is one conversation per person; reading, deleting and replying touch that
+    /// person only (2026-12-11: a reply meant for one person went to another).
+    func testSharedThreadIsOneConversationPerPerson() {
+        linkUp(m)
+        feed(m, wire(MsgType.smsBatch, SmsBatchW(items: [sms(1, thread: 50, addr: "+10000000001"), sms(2, thread: 50, addr: "+10000000002"),
+                                                         sms(3, thread: 50, addr: "+10000000001", incoming: false, read: true)], more: false)))
+        XCTAssertEqual(m.conversations.count, 2)
+        let one = m.thread(for: "+10000000001")!, two = m.thread(for: "+10000000002")!
+        XCTAssertNotEqual(one, two)
+        XCTAssertEqual(Set(m.messages(thread: one).map(\.addr)), ["+10000000001"])
+        XCTAssertEqual(m.messages(thread: two).map(\.addr), ["+10000000002"])
+        sent.clear()
+        m.markRead(thread: two)
+        sent.last(MsgType.smsRead)!.body(is: #"{"thread":50,"upTo":2,"ids":[2]}"#)
+        XCTAssertEqual(m.unreadTotal, 1, "the other person's text stays unread")
+        m.deleteConversation(one)
+        sent.last(MsgType.smsDelete)!.body(is: #"{"ids":[1,3]}"#)
+        XCTAssertEqual(m.data.sms.map(\.id), [2])
+        XCTAssertEqual(m.conversations.map(\.thread), [50], "one person left: the Android thread again")
     }
 
     /// sms.delete by ids or by conversation; a conversation only on this iPhone (texts still waiting) needs no message.

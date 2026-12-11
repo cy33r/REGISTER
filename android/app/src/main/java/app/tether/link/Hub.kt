@@ -1,5 +1,6 @@
 package app.tether.link
 
+import app.tether.data.SmsAppRefresh
 import app.tether.data.ScheduleRules
 import app.tether.data.Scheduled
 import app.tether.core.LinkPolicy
@@ -408,17 +409,25 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             // A conversation was read on a client: mark it read here and tell the other devices.
             T.SMS_READ -> bg {
                 val thread = m.b.optLong("thread", -1); val upTo = m.b.optLong("upTo", -1)
+                // REGISTER: the iPhone names the texts it read (a conversation there can be part of a thread shared by
+                // a bulk text); older clients send thread / upTo only.
+                val ids = m.b.optJSONArray("ids")?.let { a -> List(a.length()) { a.optLong(it) }.filter { it > 0 } }.orEmpty()
                 if (thread >= 0 && upTo > 0) {
-                    val pending = app.sms.unreadCount(thread, upTo)
-                    var n = if (dry(c) || pending == 0) 0 else app.sms.markRead(thread, upTo)
+                    val pending = if (ids.isNotEmpty()) app.sms.unreadCountIds(ids) else app.sms.unreadCount(thread, upTo)
+                    val write = { if (ids.isNotEmpty()) app.sms.markReadIds(ids) else app.sms.markRead(thread, upTo) }
+                    var n = if (dry(c) || pending == 0) 0 else write()
                     // Without the WRITE_SMS app-op Android ignores the write silently (0 rows) or refuses it:
                     // grant it through adb and retry once (fresh install, or the default SMS app changed).
                     if (!dry(c) && pending > 0 && n <= 0) {
                         Log.i(TAG, "sms.read: write ignored, granting WRITE_SMS: ${runCatching { Adb.allowSmsWrite(app) }.getOrNull()?.trim()}")
-                        n = app.sms.markRead(thread, upTo)
+                        n = write()
                     }
-                    Log.i(TAG, "sms.read thread=$thread upTo=$upTo -> $n row(s)")
-                    targets().filter { it !== c }.forEach { it.send(Message(T.SMS_READ, JSONObject().put("thread", thread).put("upTo", upTo))) }
+                    Log.i(TAG, "sms.read thread=$thread upTo=$upTo ids=${ids.size} unread=$pending -> $n row(s)")
+                    // Samsung Messages keeps its own unread marks: it is told the conversation changed so it re-reads them.
+                    if (!dry(c) && n > 0) bg { SmsAppRefresh.poke(app, thread) }
+                    val fwd = JSONObject().put("thread", thread).put("upTo", upTo)
+                    if (ids.isNotEmpty()) fwd.put("ids", org.json.JSONArray(ids))
+                    targets().filter { it !== c }.forEach { it.send(Message(T.SMS_READ, fwd)) }
                     if (!dry(c)) bg { clearSmsNotices(app.sms.addressesIn(thread)) }
                 }
             }

@@ -110,6 +110,19 @@ class HubTextsTest {
         assertTrue("never echoed to the client that read it", a.none(T.SMS_READ))
     }
 
+    /** REGISTER: the iPhone names the texts it read (one person's part of a thread shared by a bulk text). */
+    @Test fun readByIdsMarksOnlyThoseTexts() {
+        val mine = Phone.sms("+10000000001", "mine", read = false)
+        val theirs = Phone.sms("+10000000001", "someone else's in the same thread", read = false)
+        val a = FakeClient(app).connect(name = "Test A"); val b = FakeClient(app).connect(name = "Test B")
+        a.clear(); b.clear()
+        a.send(T.SMS_READ, JSONObject().put("thread", Phone.threadOf("+10000000001")).put("upTo", theirs)
+            .put("ids", JSONArray().put(mine)), id = null)
+        val fwd = b.await(T.SMS_READ)
+        assertEquals(listOf(mine), longs(fwd.b.getJSONArray("ids")))
+        assertTrue(Phone.isRead(mine)); assertFalse("not named", Phone.isRead(theirs))
+    }
+
     @Test fun deleteByIdsRemovesTheRowsAndEveryClientHearsIt() {
         val keep = Phone.sms("+10000000001", "keep")
         val d1 = Phone.sms("+10000000001", "delete 1"); val d2 = Phone.sms("+10000000001", "delete 2")

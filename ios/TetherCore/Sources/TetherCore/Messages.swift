@@ -324,7 +324,10 @@ public struct SmsNew: Codable, Equatable, Sendable { public var item: Sms; publi
 /// user read it; the Android phone marks those messages read and forwards it to the other devices.
 public struct SmsRead: Codable, Equatable, Sendable {
     public var thread: Int64; public var upTo: Int64
-    public init(thread: Int64, upTo: Int64) { self.thread = thread; self.upTo = upTo }
+    /// REGISTER: the unread texts read, by id. The Android phone marks exactly these (an Android thread shared by a
+    /// bulk text is several conversations on the iPhone); older Android builds ignore it and use thread / upTo.
+    public var ids: [Int64]?
+    public init(thread: Int64, upTo: Int64, ids: [Int64]? = nil) { self.thread = thread; self.upTo = upTo; self.ids = ids }
 }
 /// The Android phone's unread incoming texts (after a sync and whenever its read flags change). Everything else
 /// was read there (or on the other device). `all` false: the list was capped, so only ids ≥ its smallest are known.

@@ -101,7 +101,7 @@ restore_profiles() { for p in $moved; do [[ -f "$PROFILES/old/$p" ]] && mv "$PRO
 #    can have neither, so the build is repeated without them.
 build() {   # $1 = comm | plain
   local -a extra
-  [[ "$1" == comm ]] && extra=(TETHER_ENTITLEMENTS=Tether/Resources/Tether.entitlements TETHER_COMM_NOTIFICATIONS=YES)
+  [[ "$1" == comm ]] && extra=(TETHER_ENTITLEMENTS=Tether/Resources/Tether.entitlements TETHER_CODES_ENTITLEMENTS=Codes/Codes.entitlements TETHER_COMM_NOTIFICATIONS=YES)
   [[ "$1" == plain ]] && extra=(TETHER_ENTITLEMENTS= TETHER_COMM_NOTIFICATIONS=NO)
   out=$(cd "$ROOT/ios" && xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Debug \
     -destination "id=$DEVICE" -destination-timeout 60 -derivedDataPath build -allowProvisioningUpdates -skipMacroValidation \

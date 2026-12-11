@@ -47,6 +47,10 @@ jobs:
       - uses: actions/checkout@v7
       - name: XcodeGen
         run: brew install xcodegen && cd ios && xcodegen generate --quiet
+      # REGISTER: the shared logic the iPhone app relies on (conversations per person, one-time codes, message bodies).
+      - name: TetherCore tests
+        working-directory: ios/TetherCore
+        run: swift test --filter 'SharedThreadsTests|OneTimeCodeTests|MessageBodiesTests|ContractTests'
       - name: iPhone app build (Release, unsigned)
         working-directory: ios
         run: >
