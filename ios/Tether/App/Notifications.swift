@@ -45,7 +45,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         if let sim { content.subtitle = sim }   // which SIM it came in on (two SIMs only)
         content.sound = .default
         content.threadIdentifier = "sms-\(m.thread)"
-        content.userInfo = ["thread": m.thread, "addr": m.addr, "sub": m.sub ?? -1]
+        content.userInfo = ["thread": m.thread, "addr": m.addr, "sub": m.sub ?? -1, "id": m.id]
         if let code = OTPExtractor.extract(m.body) {
             content.categoryIdentifier = Self.otpCategory
             content.userInfo["code"] = code
@@ -123,6 +123,26 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         center.getDeliveredNotifications { [center] list in
             let ids = list.map(\.request.identifier).filter { $0.hasPrefix("missed-") }
             if !ids.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ids) }
+        }
+    }
+
+    /// REGISTER: removes every delivered text notification whose text is not in `unread` (read here, on the Android
+    /// phone or elsewhere, or deleted), going by what iOS actually holds: clearing by conversation missed some
+    /// (2026-12-12: notifications stayed after the text was read on the iPhone and on the Android phone).
+    /// `done` gets how many text notifications were there and how many were removed.
+    func sweepSms(unread: Set<Int64>, done: (@Sendable (Int, Int) -> Void)? = nil) {
+        center.getDeliveredNotifications { [center] list in
+            let sms = list.filter { $0.request.identifier.hasPrefix("sms-") }
+            let gone = sms.filter { n in
+                let id = Int64(n.request.identifier.dropFirst(4)) ?? (n.request.content.userInfo["id"] as? Int64)
+                return id.map { !unread.contains($0) } ?? false
+            }.map { $0.request.identifier }
+            if !gone.isEmpty {
+                center.removeDeliveredNotifications(withIdentifiers: gone)
+                // Some iOS versions leave a communication notification up after the first removal: once more.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1) { center.removeDeliveredNotifications(withIdentifiers: gone) }
+            }
+            done?(sms.count, gone.count)
         }
     }
 

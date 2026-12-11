@@ -151,7 +151,7 @@ final class AppModel {
     var syncing = false
     var openThread: Int64?
     /// Scene is in the foreground (an open thread in a backgrounded app must still notify).
-    var appActive = true { didSet { if appActive != oldValue { AppEvents.shared.add(appActive ? "app active" : "app inactive") }; if appActive && !oldValue { link.appBecameActive() } } }
+    var appActive = true { didSet { if appActive != oldValue { AppEvents.shared.add(appActive ? "app active" : "app inactive") }; if appActive && !oldValue { link.appBecameActive(); sweepSmsNotifications("app active") } } }
     #if DEBUG
     /// Calls the -TetherAutoHangup debug option already scheduled to end.
     @PerceptionIgnored var autoHangupArmed = Set<String>()
@@ -295,6 +295,19 @@ final class AppModel {
     func clearNotifications(thread: Int64) {
         Notifications.shared.clearSms(thread: thread)
         Notifications.shared.clearSms(ids: data.sms.filter { $0.thread == thread }.map(\.id))
+        sweepSmsNotifications("read")
+    }
+
+    /// REGISTER: text notifications stay only for texts still unread here (not read on this iPhone or the Android
+    /// phone, not deleted, not muted). Runs on every read change and whenever the app comes to the front.
+    func sweepSmsNotifications(_ why: String) {
+        var unread = Set<Int64>()
+        for m in data.sms where m.incoming && !m.read && m.id > (data.readUpTo[m.thread] ?? 0) && !isMuted(m.thread) {
+            unread.insert(m.id)
+        }
+        Notifications.shared.sweepSms(unread: unread) { shown, removed in
+            if removed > 0 { AppEvents.shared.add("notifications (\(why)): \(removed) of \(shown) text notifications removed, already read") }
+        }
     }
 
     var sims: [SimInfo] { status?.sims ?? [] }
@@ -918,6 +931,8 @@ final class AppModel {
                     persist()
                     Notifications.shared.updateBadge(unreadTotal + missedCount)
                 }
+                // Even with nothing new here (already read on this iPhone), a notification may still be up.
+                sweepSmsNotifications("read on the Android phone")
             case MsgType.smsDeleted:
                 let d = try Control.body(SmsDeleted.self, from: payload)
                 if d.ok { applyDeleted(ids: d.ids, thread: d.thread) }
@@ -1125,6 +1140,8 @@ final class AppModel {
             data.textSim = texts
         }
         persist()
+        // REGISTER: texts given again (a sync) can come back read: their notifications go.
+        if fresh.count < sms.count { sweepSmsNotifications("sync") }
         // REGISTER: one-time codes of texts from the last minutes, for AutoFill (the REGISTER Codes extension).
         let codesSince = Int64((Date().timeIntervalSince1970 - CodeStore.maxAge) * 1000)
         for m in freshSms where m.incoming && m.date > codesSince && !isBlocked(m.addr) {
