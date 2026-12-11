@@ -171,9 +171,13 @@ final class AppModel {
     private(set) var nameIndex: [String: String] = [:]
     private(set) var photoIndex: [String: String] = [:]
 
+    private static func splitShared(_ snapshot: Snapshot) -> Snapshot {
+        var d = snapshot; d.sms = SharedThreads.split(d.sms); return d
+    }
+
     private init() {
-        data = AppModel.demoMode || AppModel.runningTests ? Snapshot() : store.load()
-        data.sms = SharedThreads.split(data.sms)   // REGISTER: one conversation per person (see SharedThreads)
+        // REGISTER: one conversation per person (see SharedThreads).
+        data = AppModel.demoMode || AppModel.runningTests ? Snapshot() : AppModel.splitShared(store.load())
         link = TetherLink(store: identity, restoreID: "app.tether.central")
         extensionPort = LinkExtensionPort(link: link)
         link.delegate = LinkBridge.shared
