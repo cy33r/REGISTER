@@ -203,14 +203,19 @@ class LinkService : Service() {
         })
     }
 
-    private fun notification(): Notification {
+    private fun notification(): Notification = notification(notificationText())
+
+    private fun notificationText(): String {
         val c = app.hub.conn
-        val text = when {
+        return when {
             ble != null && ble?.enabled == false -> getString(R.string.notif_bt_off)
             !app.keys.isPaired -> getString(R.string.notif_link_unpaired)
             c?.isUp == true -> getString(R.string.notif_link_connected)
             else -> getString(R.string.notif_link_waiting)
         }
+    }
+
+    private fun notification(text: String): Notification {
         val pi = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, TetherApp.CH_LINK)
             .setSmallIcon(R.drawable.ic_tether)
@@ -221,8 +226,18 @@ class LinkService : Service() {
             .build()
     }
 
-    private fun updateNotification() =
-        getSystemService(NotificationManager::class.java).notify(NOTIF_LINK, notification())
+    /**
+     * REGISTER: only when its text changes. It was posted again on every UI change (dozens of times per call, each
+     * one a system-wide notification update and a wake of the status bar), with the same text.
+     */
+    @Volatile private var shownText: String? = null
+
+    private fun updateNotification() {
+        val text = notificationText()
+        if (text == shownText) return
+        shownText = text
+        getSystemService(NotificationManager::class.java).notify(NOTIF_LINK, notification(text))
+    }
 
     fun debugState(): JSONObject = JSONObject()
         .put("ble_running", ble?.running).put("advertising", ble?.advertising).put("psm", ble?.psm).put("gattSecurity", ble?.securityCheck)

@@ -492,7 +492,12 @@ class MainActivity : Activity() {
     /** A Latin run (a version, a name) kept left to right inside a Persian line. */
     private fun ltr(t: String) = "\u2066$t\u2069"
 
-    private fun appVersion(): String = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+    /** REGISTER: in Persian digits when the app speaks Persian, like the step numbers beside it ("نسخهٔ ۱.۳.۹"). */
+    private fun appVersion(): String = localDigits(runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?")
+
+    private fun localDigits(t: String): String =
+        if (resources.configuration.locales[0].language != "fa") t
+        else t.map { if (it in '0'..'9') '۰' + (it - '0') else it }.joinToString("")
 
     /**
      * The link log (the same lines as `tools/dbg.sh linklog`: link, call-audio and mic events, no message text, no

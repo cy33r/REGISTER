@@ -284,21 +284,34 @@ final class AwayAlert: ObservableObject {
             center.add(UNNotificationRequest(identifier: Self.lostId, content: c,
                                              trigger: UNTimeIntervalNotificationTrigger(timeInterval: 30, repeats: false)))
         } else {
-            guard lostScheduled else { return }
+            // REGISTER: not only when this run scheduled it: iOS may have ended and relaunched the app while the link
+            // was down, and the "away" notice it had shown then stayed up after the link came back (2026-12-17).
+            let scheduled = lostScheduled
             lostScheduled = false
             center.removePendingNotificationRequests(withIdentifiers: [Self.lostId])
             center.removeDeliveredNotifications(withIdentifiers: [Self.weakId])
             // Only when "away" was really shown: then say it is back (and take the old one away).
+            let announce = enabled
             center.getDeliveredNotifications { [center] list in
                 guard list.contains(where: { $0.request.identifier == Self.lostId }) else { return }
                 center.removeDeliveredNotifications(withIdentifiers: [Self.lostId])
+                guard announce || scheduled else { return }
                 let c = UNMutableNotificationContent()
                 c.title = String(localized: "Back in range")
                 c.body = String(localized: "Linked to the Android phone again.")
                 c.threadIdentifier = "away"
                 center.add(UNNotificationRequest(identifier: Self.backId, content: c, trigger: nil))
+                // The "back" notice only matters for a while: it goes by itself after 10 minutes if the app runs.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 600) { center.removeDeliveredNotifications(withIdentifiers: [Self.backId]) }
             }
         }
+    }
+
+    /// REGISTER: the app came to the front with the link up: no "away", "weak" or "back" notice is still needed.
+    func linkUpOnOpen() {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.lostId])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.lostId, Self.weakId, Self.backId])
+        lostScheduled = false
     }
 
     /// The signal became weak (true) or fine again (false).
