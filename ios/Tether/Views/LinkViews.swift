@@ -551,7 +551,10 @@ struct AboutSection: View {
         let info = Bundle.main.infoDictionary
         let v = info?["CFBundleShortVersionString"] as? String ?? "?"
         let b = info?["CFBundleVersion"] as? String ?? "?"
-        return "\(v) (\(b))"
+        // REGISTER: Persian digits in Persian, like every other number the app shows there.
+        let text = "\(v) (\(b))"
+        guard (Locale.preferredLanguages.first ?? "").hasPrefix("fa") else { return text }
+        return String(text.map { c in c.wholeNumberValue.map { Character(UnicodeScalar(0x06F0 + $0)!) } ?? c })
     }
 
     var body: some View {

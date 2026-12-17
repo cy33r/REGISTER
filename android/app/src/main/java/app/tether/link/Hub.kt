@@ -226,6 +226,8 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         // Start from the newest row now, so the first call logged after a restart is pushed live too.
         bg { if (lastCallId < 0) lastCallId = app.callLog.since(0, 1).lastOrNull()?.id ?: 0 }
         app.callLog.observe { bg { pushRecentCalls() } }
+        // REGISTER: seen through the SMS app's notification on this phone: the iPhone follows at once.
+        SmsNoticeListener.onSeen = { s -> work.execute { runCatching { seenOnPhone(s) }.onFailure { Log.w(TAG, "sms seen: ${it.message}") } } }
         // Read on the Android phone itself (or by its SMS app): the iPhone follows, at most every 2 s.
         app.sms.changeListener = {
             if (unreadPushPending.compareAndSet(false, true)) work.schedule({
@@ -243,6 +245,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         pulseBurst()   // a restart drops the iPhone's session like an app close does
         audioCtl.scheduleWithFixedDelay({ runCatching { audio.reconcile() }.onFailure { Log.e(TAG, "audio reconcile", it) } }, 1, 1, TimeUnit.SECONDS)
         audioCtl.execute { keepHelperWarm() }
+        DialerKeeper.checkSoon(app)
         audioCtl.execute { runCatching { audio.restoreVolume() } }
         // Follow the hotspot / Bluetooth PAN coming and going (the proxy and its PAC answer there only).
         work.scheduleWithFixedDelay({ runCatching { share.refresh() }; runCatching { LinkService.running?.peripheral?.ensureAdvertising() } }, 2, 10, TimeUnit.SECONDS)
@@ -807,6 +810,29 @@ class Hub(private val app: TetherApp) : ConnectionListener {
      */
     @Volatile private var noticeGrantTried = false
 
+    /**
+     * REGISTER: the SMS app's notification went away on this phone (SmsNoticeListener): the unread texts it stood for
+     * were seen here, so every client marks them read and takes their notifications away (Samsung Messages keeps
+     * "read" to itself, so sms.unread alone missed them). Those of the conversation it named; when it named none
+     * that is known and no SMS notification is left, every unread text of the last two days.
+     */
+    private fun seenOnPhone(s: SmsNoticeListener.Seen) {
+        val since = System.currentTimeMillis() - 2 * 24 * 3600_000L
+        val unread = app.sms.query("type = 1 AND read = 0 AND date > ?", arrayOf(since.toString()), "_id DESC", 300)
+        if (unread.isEmpty()) return
+        var picked = unread.groupBy { SmsNoticeListener.key(it.addr) }.values.filter { l ->
+            val addr = l.first().addr
+            SmsNoticeListener.matches(s.texts, listOf(addr), listOfNotNull(runCatching { app.contacts.nameFor(addr) }.getOrNull()))
+        }.flatten()
+        if (picked.isEmpty() && s.noneLeft) picked = unread
+        if (picked.isEmpty()) { Log.i(TAG, "sms notices: one went away, no unread text matched it"); return }
+        for ((thread, l) in picked.groupBy { it.thread }) {
+            broadcast(Message(T.SMS_READ, JSONObject().put("thread", thread).put("upTo", l.maxOf { it.id })
+                .put("ids", JSONArray(l.map { it.id }))))
+        }
+        LinkLog.add("sms seen on this phone (the SMS app's notification went away): ${picked.size} text(s), the iPhone marks them read")
+    }
+
     private fun clearSmsNotices(numbers: List<String>) {
         if (numbers.isEmpty()) return
         runCatching {
@@ -968,6 +994,8 @@ class Hub(private val app: TetherApp) : ConnectionListener {
 
     private fun watchdog() {
         audioCtl.execute { keepHelperWarm() }
+        // REGISTER: the default phone app taken back by Samsung's Phone app is given back to REGISTER.
+        DialerKeeper.checkSoon(app)
         if (targets().isNotEmpty()) lastClientSeen = SystemClock.elapsedRealtime()
         for (c in conns) {
             val now = SystemClock.elapsedRealtime()

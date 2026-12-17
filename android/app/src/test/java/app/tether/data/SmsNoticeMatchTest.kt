@@ -28,4 +28,14 @@ class SmsNoticeMatchTest {
     @Test fun aNamedSenderMatches() {
         assertTrue(SmsNoticeListener.matches(listOf("BANK MELLAT"), listOf("Bank Mellat"), emptyList()))
     }
+
+    /** REGISTER: only the person or the SMS app removing a notification means the text was seen on this phone. */
+    @Test fun onlyRemovalsByThePersonOrTheAppMeanSeen() {
+        val ns = android.service.notification.NotificationListenerService::class.java
+        fun r(name: String) = ns.getField(name).getInt(null)
+        for (n in listOf("REASON_CLICK", "REASON_CANCEL", "REASON_CANCEL_ALL", "REASON_APP_CANCEL", "REASON_APP_CANCEL_ALL"))
+            assertTrue(n, SmsNoticeListener.seenReason(r(n)))
+        for (n in listOf("REASON_LISTENER_CANCEL", "REASON_SNOOZED", "REASON_TIMEOUT", "REASON_CHANNEL_BANNED", "REASON_PACKAGE_BANNED"))
+            assertFalse(n, SmsNoticeListener.seenReason(r(n)))
+    }
 }

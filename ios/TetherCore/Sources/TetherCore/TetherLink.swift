@@ -45,6 +45,9 @@ public final class TetherLink: NSObject {
     /// REGISTER: the connection's signal strength (RSSI, dBm), read every 4 s while a session is up (on `queue`).
     public var onSignal: ((Int) -> Void)?
     private var signalTimer: DispatchSourceTimer?
+    /// REGISTER: the last signal read, for the disconnect line of the link log (was it distance, or something else?).
+    private var lastRSSI: Int?
+    private var lastRSSIAt: Date?
 
     private let store: IdentityStore
     private var central: CBCentralManager!
@@ -702,7 +705,8 @@ extension TetherLink: CBCentralManagerDelegate {
         // the app into back-off right when it should connect (seen 2026-11-22 after closing and reopening the app).
         if error == nil && !connectedThisAttempt { log("pending connect cancelled"); return }
         guard p == peripheral || peripheral == nil else { return }
-        log("disconnected: \(Self.describe(error))")
+        let signal = lastRSSI.map { v in " (last signal \(v) dBm, \(Int(Date().timeIntervalSince(lastRSSIAt ?? Date()))) s before)" } ?? ""
+        log("disconnected: \(Self.describe(error))\(signal)")
         disconnect(reason: "peripheral disconnected")
         state = isPaired ? .searching : .unpaired
         reconnectSoon()
@@ -713,7 +717,7 @@ extension TetherLink: CBPeripheralDelegate {
     public func peripheral(_ p: CBPeripheral, didReadRSSI RSSI: NSNumber, error: Error?) {
         guard error == nil, p == peripheral else { return }
         let v = RSSI.intValue
-        if v < 0 && v > -127 { onSignal?(v) }
+        if v < 0 && v > -127 { lastRSSI = v; lastRSSIAt = Date(); onSignal?(v) }
     }
 
     /// The Android phone changed its GATT database (Tether's service restarted): if we were still setting up, look again.

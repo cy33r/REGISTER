@@ -230,6 +230,9 @@ object HelperMain {
             ShellEnv.log("listening on 127.0.0.1:$port")
             // A helper that died mid-call would leave the phone muted for its next call: always start clean.
             CallAudio.restoreLocalCallAudio()
+            // REGISTER: a restart of Android's system services leaves this process with a dead AudioManager; it
+            // ends itself (between calls) so the app starts a fresh one (see SystemWatch).
+            SystemWatch.start(idle = { !running && !pathsOpen })
             // Whether the codec can take the phone's mics out of calls (asks su once; never holds up the app's connect).
             Thread({ CallAudio.probeCodecMic() }, "codec-mic-probe").apply { isDaemon = true }.start()
             // At most a few connections authenticating at once, each with one 2 s deadline for the whole exchange
