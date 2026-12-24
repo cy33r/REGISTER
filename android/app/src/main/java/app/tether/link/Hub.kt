@@ -218,6 +218,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         helper.onDiag = { audio.onHelperDiag(it) }
         // The network's progress of a SIM call (precise call state): `alerting` in its state, for the clients' ringback.
         helper.onPrecise = { CallRegistry.precise(it) }
+        CallRegistry.headsetKey = { app.adbShell("cmd media_session dispatch headsethook") }
         // Airplane mode switched on from a client before a restart: keep the fail-safe running.
         if (app.prefs.getBoolean("airplane_by_tether", false)) bg { airplaneFailSafe(true) }
         // Call events go out from the Telecom callback itself, ahead of anything queued (ring latency).
@@ -465,7 +466,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             T.CALL_DIAL -> bg {
                 if (!dry(c)) audio.claim(c)
                 val sub = if (m.b.has("sub")) m.b.getInt("sub") else null
-                val err = CallRegistry.dial(app, m.b.optString("num"), sub, dry(c))
+                val err = CallRegistry.dial(app, m.b.optString("num"), sub, dry(c), fromClient = true)
                 c.send(Message(T.CALL_DIALED, JSONObject().put("ok", err == null).apply { err?.let { put("err", it) } }, re = m.id))
             }
             // Link tab switches on the iPhone: mobile data, Wi-Fi hotspot, Bluetooth tethering (via the helper)

@@ -50,7 +50,7 @@ jobs:
       # REGISTER: the shared logic the iPhone app relies on (conversations per person, one-time codes, message bodies).
       - name: TetherCore tests
         working-directory: ios/TetherCore
-        run: swift test --filter 'SharedThreadsTests|OneTimeCodeTests|MessageBodiesTests|ContractTests'
+        run: swift test --filter 'RegisterExtrasTests|SharedThreadsTests|OneTimeCodeTests|MessageBodiesTests|ContractTests'
       - name: iPhone app build (Release, unsigned)
         working-directory: ios
         run: >

@@ -27,4 +27,19 @@ class CallTableTest {
         assertEquals("no in-call service: Android has no calls", 1, table.pruneTo(emptyList()).size)
         assertTrue(table.byIds.isEmpty())
     }
+
+    @Test fun aCallThatComesBackKeepsItsId() {
+        assertEquals("old", table.register("a", "old"))
+        assertEquals("a", table["old"])
+        assertEquals("old", table.register("a"))
+    }
+
+    @Test fun onlyTheOneOutgoingSimCallCanLinger() {
+        assertEquals(true, Linger.holdsEnd(outgoing = true, testLine = false, otherCalls = 0))
+        assertEquals(false, Linger.holdsEnd(outgoing = false, testLine = false, otherCalls = 0))
+        assertEquals(false, Linger.holdsEnd(outgoing = true, testLine = true, otherCalls = 0))
+        assertEquals(false, Linger.holdsEnd(outgoing = true, testLine = false, otherCalls = 1))
+        assertEquals("dialing", Linger.state("alerting"))
+        assertEquals("active", Linger.state(null))
+    }
 }

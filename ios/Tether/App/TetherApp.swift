@@ -53,6 +53,14 @@ final class Router {
     /// A call waiting for its SIM (Link › SIM for calls › Ask every time): the dialog of `CallSimQuestion`.
     var simRequest: DialRequest?
 
+    /// REGISTER: an emergency number waiting for the owner's choice (EmergencyQuestion).
+    var emergencyRequest: EmergencyRequest?
+    struct EmergencyRequest: Identifiable, Equatable {
+        let id = UUID()
+        let number: String
+        let sub: Int?
+    }
+
     struct DialRequest: Identifiable, Equatable {
         let id = UUID()
         let number: String

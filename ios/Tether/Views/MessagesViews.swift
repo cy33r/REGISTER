@@ -20,7 +20,7 @@ struct MessagesView: View {
 
     private var selecting: Bool { editMode.isEditing }
     private var visibleConversations: [Conversation] {
-        unreadOnly ? model.conversations.filter { $0.unread > 0 } : model.conversations
+        unreadOnly ? model.inbox.filter { $0.unread > 0 } : model.inbox
     }
     /// Only conversations that are still on screen are acted on: one deleted or filtered out meanwhile is not.
     private var selected: [Conversation] { visibleConversations.filter { selection.contains($0.thread) } }
@@ -74,6 +74,7 @@ struct MessagesView: View {
         } else {
             Button(role: .destructive) { blocking = c.address } label: { Label("Block", systemImage: "hand.raised") }
         }
+        Button { model.markSpam(c.address, true) } label: { Label("Move to Spam", systemImage: "xmark.bin") }
         Button(role: .destructive) { deleting = c } label: { Label("Delete", systemImage: "trash") }
     }
 
@@ -124,6 +125,17 @@ struct MessagesView: View {
                                 muteButton(c).tint(.indigo)
                             }
                             .contextMenu { conversationMenu(c) }
+                    }
+                    let spam = model.spamConversations
+                    if !selecting && !unreadOnly && !spam.isEmpty {
+                        NavigationLink { SpamView { t in path = [t] } } label: {
+                            HStack {
+                                Label("Spam", systemImage: "xmark.bin").foregroundStyle(.secondary)
+                                Spacer()
+                                Text(Fa.number(spam.count)).foregroundStyle(.secondary)
+                            }
+                        }
+                        .accessibilityIdentifier("messages.spam")
                     }
                 }
             }
@@ -527,6 +539,10 @@ struct ThreadView: View {
                         Color.clear.frame(width: 0, height: 0).onAppear { focused = false }
                         Button { model.setMuted(thread, !muted) } label: {
                             Label(muted ? "Show Alerts" : "Hide Alerts", systemImage: muted ? "bell" : "bell.slash")
+                        }
+                        let spam = model.isSpam(thread: thread)
+                        Button { model.markSpam(address, !spam) } label: {
+                            Label(spam ? "Not Spam" : "Move to Spam", systemImage: spam ? "tray.and.arrow.up" : "xmark.bin")
                         }
                         if model.isBlocked(address) {
                             Button { model.setBlocked(address, false) } label: { Label("Unblock this Caller", systemImage: "hand.raised.slash") }
@@ -1287,6 +1303,7 @@ struct ThreadComposer: View {
     @Binding var sub: Int?
     @State private var text = ""
     @State private var stickers = false
+    @State private var iMessage = false
 
     private var canSend: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && model.linkState.isConnected && !address.isEmpty
@@ -1298,11 +1315,20 @@ struct ThreadComposer: View {
         HStack(alignment: .bottom, spacing: 8) {
             SimPicker(sub: $sub)
                 .padding(.bottom, 3)
-            Button { focused.wrappedValue = false; stickers = true } label: {
-                Image(systemName: "face.smiling").font(.system(size: 22)).foregroundStyle(.secondary)
+            Menu {
+                Button { focused.wrappedValue = false; stickers = true } label: { Label("Stickers", systemImage: "face.smiling") }
+                Button {
+                    focused.wrappedValue = false
+                    if IMessageSheet.available { iMessage = true }
+                    else { model.lastError = String(localized: "Turn on iMessage in Settings › Messages first.") }
+                } label: { Label("Send with iMessage", systemImage: "message.fill") }
+                .disabled(address.isEmpty)
+            } label: {
+                Image(systemName: "plus.circle.fill").font(.system(size: 26)).foregroundStyle(.secondary)
             }
-            .padding(.bottom, 6)
-            .accessibilityLabel(Text("Stickers"))
+            .padding(.bottom, 4)
+            .accessibilityLabel(Text("More"))
+            .accessibilityIdentifier("thread.more")
             .sheet(isPresented: $stickers) {
                 // REGISTER: a sticker goes into the text being written and is sent with it (not as a text of its own).
                 StickerPicker { e in stickers = false; text += e }
@@ -1331,6 +1357,13 @@ struct ThreadComposer: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 6)
         .background(.bar)
+        .sheet(isPresented: $iMessage) {
+            IMessageSheet(to: address, text: text) { sent in
+                iMessage = false
+                if sent { text = "" }
+            }
+            .ignoresSafeArea()
+        }
         .onAppear { text = model.draft(for: address) }
         .onDisappear { model.setDraft(text, for: address) }
     }

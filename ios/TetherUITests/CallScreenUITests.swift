@@ -8,11 +8,10 @@ final class CallScreenUITests: TetherUITestCase {
         launch(["-TetherDemoCall"])
         wait(element("incall.end"), "the call screen did not open")
         wait(text("Sara Ahmadi"))
-        for id in ["incall.speaker", "incall.hold", "incall.mute", "incall.keypad", "incall.contacts", "incall.add", "incall.hide"] {
+        for id in ["incall.speaker", "incall.hold", "incall.mute", "incall.keypad", "incall.contacts", "incall.record", "incall.hide"] {
             XCTAssertTrue(wait(element(id)).exists, "\(id) missing")
         }
         XCTAssertTrue(element("incall.hold").isEnabled, "Hold is off during an active call")
-        XCTAssertFalse(element("incall.add").isEnabled, "Add is on (not supported)")
         XCTAssertTrue(element("incall.status").label.contains(":"), "an active call shows no duration: \(element("incall.status").label)")
         XCTAssertFalse(element("incall.noAudio").exists, "the no-audio notice shows with the helper running")
     }

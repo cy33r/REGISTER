@@ -14,6 +14,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     static let otpCategory = "SMS_OTP"
     static let copyAction = "COPY_CODE"
     static let replyAction = "REPLY"
+    static let missedCategory = "MISSED_CALL", callBackAction = "CALL_BACK", remindAction = "REMIND_HOUR"
     /// True in the build variant signed with com.apple.developer.usernotifications.communication
     /// (tools/reinstall-ios.sh tries that first): iOS then shows the sender's picture large on the left with the
     /// app's icon as a small badge, like Messages. Without it iOS always puts the app icon on the left.
@@ -41,6 +42,10 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         center.setNotificationCategories([
             UNNotificationCategory(identifier: Self.smsCategory, actions: [reply], intentIdentifiers: []),
             UNNotificationCategory(identifier: Self.otpCategory, actions: [copy, reply], intentIdentifiers: []),
+            UNNotificationCategory(identifier: Self.missedCategory, actions: [
+                UNNotificationAction(identifier: Self.callBackAction, title: String(localized: "Call back"), options: [.foreground]),
+                UNNotificationAction(identifier: Self.remindAction, title: String(localized: "Remind me in 1 hour"), options: []),
+            ], intentIdentifiers: []),
         ])
         // Simulator screenshots (-TetherDemoQuiet) must not be covered by the permission alert.
         if ProcessInfo.processInfo.arguments.contains("-TetherDemoQuiet") || AppModel.runningTests { return }
@@ -107,8 +112,21 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         content.body = [name, sim].compactMap { $0 }.joined(separator: " · ")
         content.sound = .default
         content.threadIdentifier = "missed-calls"
+        content.categoryIdentifier = Self.missedCategory
+        content.userInfo = ["callback": c.num, "name": name]
         center.add(UNNotificationRequest(identifier: "missed-\(c.id)", content: content, trigger: nil))
     }
+
+    /// REGISTER: a call hung up here goes on on the Android phone (CallController).
+    func showStillOpen() {
+        let content = UNMutableNotificationContent()
+        content.title = String(localized: "Call still open")
+        content.body = String(localized: "The call is still open on the Android phone. Hang up there.")
+        content.sound = .default
+        content.interruptionLevel = .timeSensitive
+        center.add(UNNotificationRequest(identifier: "call-still-open", content: content, trigger: nil))
+    }
+    func clearStillOpen() { center.removeDeliveredNotifications(withIdentifiers: ["call-still-open"]) }
 
     /// REGISTER: the Android phone's battery is low (it carries the SIM: when it dies, calls stop).
     func showLowBattery(_ level: Int) {
@@ -189,7 +207,16 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
                 }
                 return
             }
+        case Self.callBackAction:
+            if let n = info["callback"] as? String { Task { @MainActor in Router.shared.ask(n) } }
+        case Self.remindAction:
+            if let n = info["callback"] as? String { CallReminder.set(number: n, name: info["name"] as? String ?? n, minutes: 60) }
         case UNNotificationDefaultActionIdentifier:
+            if let n = info["callback"] as? String {
+                // A reminder asks to call at once; a missed call shows Recents, as in Phone.
+                let reminder = response.notification.request.identifier.hasPrefix("remind-")
+                Task { @MainActor in if reminder { Router.shared.ask(n) } else { Router.shared.tab = .recents } }
+            }
             if let thread = info["thread"] as? Int64 {
                 Task { @MainActor in Router.shared.open(thread: thread) }
             }

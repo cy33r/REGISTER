@@ -8,6 +8,8 @@ struct Conversation: Identifiable, Hashable {
     let address: String
     let last: Sms
     let unread: Int
+    /// REGISTER: advertising, shown in Messages › Spam.
+    var spam = false
 }
 
 struct SyncBodyV1: Encodable {
@@ -242,11 +244,28 @@ final class AppModel {
             guard let last = msgs.max(by: { $0.date < $1.date }) else { return nil }
             let seen = data.readUpTo[thread] ?? 0
             let unread = msgs.filter { $0.incoming && !$0.read && $0.id > seen }.count
-            return Conversation(thread: thread, address: last.addr, last: last, unread: unread)
+            return Conversation(thread: thread, address: last.addr, last: last, unread: unread, spam: isSpam(address: last.addr, messages: msgs))
         }.sorted { $0.last.date > $1.last.date }
     }
 
-    var unreadTotal: Int { conversations.reduce(0) { $0 + $1.unread } }
+    /// Without Spam: an advert neither counts nor shows a badge.
+    var unreadTotal: Int { inbox.reduce(0) { $0 + $1.unread } }
+
+    /// REGISTER: see RegisterExtras.swift.
+    @PerceptionIgnored var spamVerdicts: [Int64: SpamFilter.Verdict] = [:]
+    var spamFilterOn: Bool = UserDefaults.standard.object(forKey: "register.spam.filter") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(spamFilterOn, forKey: AppModel.spamKey)
+            Notifications.shared.updateBadge(unreadTotal + missedCount)
+        }
+    }
+    func setSpamMarks(_ marks: [String: Bool]) {
+        data.spamMarks = marks
+        persist()
+        Notifications.shared.updateBadge(unreadTotal + missedCount)
+    }
+    /// The call on screen is being recorded since then.
+    var recordingSince: Date?
 
     func messages(thread: Int64) -> [Sms] {
         data.sms.filter { $0.thread == thread }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
@@ -350,7 +369,7 @@ final class AppModel {
     }
 
     /// Texts only: missed calls keep their own badge.
-    func markAllRead() { markRead(threads: conversations.filter { $0.unread > 0 }.map(\.thread)) }
+    func markAllRead() { markRead(threads: inbox.filter { $0.unread > 0 }.map(\.thread)) }
 
     // MARK: delete, mute, block (the Android phone does it and tells every client)
 
@@ -603,7 +622,11 @@ final class AppModel {
         }
     }
 
-    func dial(_ number: String, sub: Int?) {
+    func dial(_ number: String, sub: Int?, confirmed: Bool = false) {
+        if !confirmed && EmergencyNumber.matches(number) {
+            Router.shared.emergencyRequest = Router.EmergencyRequest(number: number, sub: sub)
+            return
+        }
         calls.startOutgoing(number: number, sub: sub)
     }
 
@@ -1152,7 +1175,7 @@ final class AppModel {
         if notify {
             // Only texts that are still unread and recent: a reconnect must not replay old or already-read ones.
             let recent = Int64(Date().addingTimeInterval(-6 * 3600).timeIntervalSince1970 * 1000)
-            for m in freshSms where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) {
+            for m in freshSms where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) && !isSpam(thread: m.thread) {
                 Notifications.shared.showSms(m, from: displayName(m.addr), photo: photo(for: m.addr), sim: simName(m.sub))
             }
             Notifications.shared.updateBadge(unreadTotal + missedCount)

@@ -44,6 +44,7 @@
 		A5120646391E346F5BC0F6FF /* AppModelReceivedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 89E9230950F516251A08C469 /* AppModelReceivedTests.swift */; };
 		A6CC9975EFEB03431DC3A4AD /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27B65CC0FCBA237E0DB09A99 /* AppModel.swift */; };
 		AC598F65D369516F50F38778 /* CallSimViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B16F88B899B1CD730A0478E1 /* CallSimViews.swift */; };
+		C0028D3AFBB475E00000E753 /* RegisterViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A63ED3681B40341B317D255D /* RegisterViews.swift */; };
 		B011000631392AE64D523A9D /* LinkUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92EB77C16B06AE36054EAA90 /* LinkUITests.swift */; };
 		B2988294404E815D86E3571C /* ReactionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED513AF7B6843AB123F4342D /* ReactionsTests.swift */; };
 		B43EEAABA2CB60002C73B091 /* ContactImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C6FE3D2AA22B73C25167EC25 /* ContactImportView.swift */; };
@@ -53,9 +54,11 @@
 		BACD7C8A46DAF4950934C08E /* MessagesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87E269068C8032C7E6B2F2BA /* MessagesViews.swift */; };
 		BBA8E43F55388B4A3CC4527D /* RouterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6854E54209D961EA1D57080D /* RouterTests.swift */; };
 		BC6EB0742A0E13F9AC556974 /* Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A920AE3BA9401C358FAC0F3 /* Stores.swift */; };
+		51CC7B28FB1D0CCF5127B6BA /* RegisterExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC3CE471968DD6D738BD2D9B /* RegisterExtras.swift */; };
 		BF683EE7C0251D5E5FFFDA52 /* DemoData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 522AC4E6B519039B26F69B68 /* DemoData.swift */; };
 		C22F6862E55A15AB8541D008 /* ContactsViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B8B6670F2FFC88848754BEC /* ContactsViews.swift */; };
 		C576804291F0EE67B09C8D12 /* CallAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78614E20208D5CDF9156E4CC /* CallAudio.swift */; };
+		09EA39BD89F8AEA58B720873 /* CallRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BA7A42DE5F1CA80993677AC /* CallRecorder.swift */; };
 		C8336A6FBBB7A8F6D9A61D16 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AD9B3C59F18C986266338486 /* Assets.xcassets */; };
 		C88E157636357DF6C84662CB /* CallIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7DDE2E11FA91B8017FCCFAF /* CallIntents.swift */; };
 		CDC5C5E97CB33E31B3A938AB /* TestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = B322450F8CAE816DA2C624CA /* TestSupport.swift */; };
@@ -111,6 +114,7 @@
 		44EB8871E1AD4DF58F2C4C14 /* SnapshotStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SnapshotStoreTests.swift; sourceTree = "<group>"; };
 		45231B116440607D24380490 /* CallScreenUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallScreenUITests.swift; sourceTree = "<group>"; };
 		4A920AE3BA9401C358FAC0F3 /* Stores.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stores.swift; sourceTree = "<group>"; };
+		CC3CE471968DD6D738BD2D9B /* RegisterExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegisterExtras.swift; sourceTree = "<group>"; };
 		4B780AAA1432D833E27C1DAB /* LinkViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkViews.swift; sourceTree = "<group>"; };
 		522AC4E6B519039B26F69B68 /* DemoData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoData.swift; sourceTree = "<group>"; };
 		59E78B07440A9F776F7720DC /* TetherApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TetherApp.swift; sourceTree = "<group>"; };
@@ -127,6 +131,7 @@
 		721E72C75E88643F5DF7F688 /* TetherTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = TetherTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		7361353F386F68C30DC4FD5B /* TextSimViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextSimViews.swift; sourceTree = "<group>"; };
 		78614E20208D5CDF9156E4CC /* CallAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallAudio.swift; sourceTree = "<group>"; };
+		8BA7A42DE5F1CA80993677AC /* CallRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallRecorder.swift; sourceTree = "<group>"; };
 		7942532E404000AAB8DBE9A8 /* ContactsMirrorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContactsMirrorTests.swift; sourceTree = "<group>"; };
 		7956F9A3740E2EDCFCA47453 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		7E080E7A804FAA834C5B422C /* Notifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications.swift; sourceTree = "<group>"; };
@@ -148,6 +153,7 @@
 		AD9B3C59F18C986266338486 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		AF1CEAD19C81FE2D6CF5F1BA /* CallSimTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallSimTests.swift; sourceTree = "<group>"; };
 		B16F88B899B1CD730A0478E1 /* CallSimViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallSimViews.swift; sourceTree = "<group>"; };
+		A63ED3681B40341B317D255D /* RegisterViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RegisterViews.swift; sourceTree = "<group>"; };
 		B322450F8CAE816DA2C624CA /* TestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestSupport.swift; sourceTree = "<group>"; };
 		C0FEECE0003BC61F76A0EAD2 /* Compat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Compat.swift; sourceTree = "<group>"; };
 		C567AA851BD82FCD74E3DFEA /* LinkJournalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LinkJournalTests.swift; sourceTree = "<group>"; };
@@ -279,6 +285,7 @@
 			isa = PBXGroup;
 			children = (
 				B16F88B899B1CD730A0478E1 /* CallSimViews.swift */,
+				A63ED3681B40341B317D255D /* RegisterViews.swift */,
 				C6FE3D2AA22B73C25167EC25 /* ContactImportView.swift */,
 				1B8B6670F2FFC88848754BEC /* ContactsViews.swift */,
 				620608AA608B70B4FC21E0A9 /* InCallView.swift */,
@@ -297,6 +304,7 @@
 			isa = PBXGroup;
 			children = (
 				78614E20208D5CDF9156E4CC /* CallAudio.swift */,
+				8BA7A42DE5F1CA80993677AC /* CallRecorder.swift */,
 			);
 			path = Audio;
 			sourceTree = "<group>";
@@ -339,6 +347,7 @@
 				08F9DE6DDF4803E0DBC2B344 /* ContactsMirror.swift */,
 				7E803D30C4167643F5945FF0 /* Reactions.swift */,
 				4A920AE3BA9401C358FAC0F3 /* Stores.swift */,
+				CC3CE471968DD6D738BD2D9B /* RegisterExtras.swift */,
 				619CAFBD282E31D196562751 /* TextSim.swift */,
 			);
 			path = Model;
@@ -549,10 +558,12 @@
 			files = (
 				A6CC9975EFEB03431DC3A4AD /* AppModel.swift in Sources */,
 				C576804291F0EE67B09C8D12 /* CallAudio.swift in Sources */,
+				09EA39BD89F8AEA58B720873 /* CallRecorder.swift in Sources */,
 				F5C87C5424AE219E0C83D698 /* CallController.swift in Sources */,
 				C88E157636357DF6C84662CB /* CallIntents.swift in Sources */,
 				8009E209E2566B61BF35CADE /* CallSim.swift in Sources */,
 				AC598F65D369516F50F38778 /* CallSimViews.swift in Sources */,
+				C0028D3AFBB475E00000E753 /* RegisterViews.swift in Sources */,
 				8DC705297C3FC4B035C0F1FC /* Compat.swift in Sources */,
 				B9853EADCD53C98552D98574 /* ContactImport.swift in Sources */,
 				B43EEAABA2CB60002C73B091 /* ContactImportView.swift in Sources */,
@@ -571,6 +582,7 @@
 				017D715AD23C03826CD36889 /* RootView.swift in Sources */,
 				E94D17DD6D42BF34C5B5A9AC /* Signing.swift in Sources */,
 				BC6EB0742A0E13F9AC556974 /* Stores.swift in Sources */,
+				51CC7B28FB1D0CCF5127B6BA /* RegisterExtras.swift in Sources */,
 				603FD7C492722E6BCC58DF92 /* TetherApp.swift in Sources */,
 				85066E52AC57C7ECA18EE5B8 /* TextSim.swift in Sources */,
 				2F8FB58A6A78801E251565FC /* TextSimViews.swift in Sources */,
@@ -738,7 +750,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1040199;
+				CURRENT_PROJECT_VERSION = 1050099;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -757,7 +769,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.4.1;
+				MARKETING_VERSION = 1.5.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -804,7 +816,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1040199;
+				CURRENT_PROJECT_VERSION = 1050099;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -817,7 +829,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.4.1;
+				MARKETING_VERSION = 1.5.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

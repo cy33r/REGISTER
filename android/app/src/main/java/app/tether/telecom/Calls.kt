@@ -45,7 +45,8 @@ class CallTable<C : Any>(private val newId: () -> String) {
     private val byId = ConcurrentHashMap<String, C>()
     private val ids = ConcurrentHashMap<C, String>()
 
-    @Synchronized fun register(c: C): String = ids[c] ?: newId().also { ids[c] = it; byId[it] = c }
+    /** [id]: the id this call already had (a call that came back, see [Linger]); null for a new one. */
+    @Synchronized fun register(c: C, id: String? = null): String = ids[c] ?: (id ?: newId()).also { ids[c] = it; byId[it] = c }
     fun idOf(c: C): String? = ids[c]
     operator fun get(id: String): C? = byId[id]
     val byIds: Map<String, C> get() = byId
@@ -57,6 +58,20 @@ class CallTable<C : Any>(private val newId: () -> String) {
         val keep = live.toSet()
         return ids.entries.filter { it.key !in keep }.map { it.key to it.value }.onEach { remove(it.first) }
     }
+}
+
+/**
+ * REGISTER: Android hands an emergency call to the phone's own phone app, not to the default one: this app's in-call
+ * service is told the call ended (or never sees it) while the phone is still in it. The clients showed "call ended", and
+ * a hang-up from them went nowhere (110, 112 and 118 on a Galaxy A73, 2026-12-24). Such a call is kept open, under its
+ * id, until the phone itself is out of it.
+ */
+object Linger {
+    /** Only the one outgoing call on a SIM can be the one the phone is still in. */
+    fun holdsEnd(outgoing: Boolean, testLine: Boolean, otherCalls: Int) = outgoing && !testLine && otherCalls == 0
+
+    /** Its state for the clients, from the helper's precise state; unknown counts as connected, so voice goes both ways. */
+    fun state(fg: String?): String = if (fg == "dialing" || fg == "alerting") "dialing" else "active"
 }
 
 /** Tracks live calls (from our InCallService) and executes call actions coming from the iPhone. */
@@ -78,7 +93,12 @@ object CallRegistry {
     /** Whether [c] is a call this registry tracks now (a late callback for a removed call is not). */
     fun isTracked(c: Call): Boolean = table.idOf(c) != null
 
-    fun list(): List<CallInfo> { prune(); return table.values().map(::info) }
+    fun list(): List<CallInfo> {
+        prune()
+        val l = lingering
+        val calls = table.values().map(::info)
+        return if (l == null) calls else calls.filter { it.cid != l.end.cid } + l.now()
+    }
 
     /** Exactly this call (no "the only call" fallback), and only on Tether's own test line: what a test client may touch. */
     fun isTestCall(ctx: android.content.Context, cid: String): Boolean =
@@ -86,13 +106,13 @@ object CallRegistry {
 
     fun active(): List<Call> { prune(); return table.values() }
 
-    fun hasActiveCall() = active().any { it.stateCompat() == Call.STATE_ACTIVE }
+    fun hasActiveCall() = active().any { it.stateCompat() == Call.STATE_ACTIVE } || lingering?.now()?.state == "active"
 
     /**
      * Audio is bridged while a call is active or on hold, and also while an outgoing call is dialing,
      * so the iPhone hears the network's ringback.
      */
-    fun wantsAudio() = active().any {
+    fun wantsAudio() = lingering != null || active().any {
         when (it.stateCompat()) {
             Call.STATE_ACTIVE, Call.STATE_HOLDING -> true
             Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_PULLING_CALL -> it.isOutgoing()
@@ -101,7 +121,10 @@ object CallRegistry {
     }
 
     internal fun added(c: Call) {
-        table.register(c)
+        lastAddedAt = android.os.SystemClock.elapsedRealtime()
+        // The call Android had taken away from this app is given back: it goes on under its id (see [Linger]).
+        val back = lingering?.takeIf { c.isOutgoing() }?.also { lingering = null; LinkLog.add("call ${it.end.cid}: back in REGISTER") }
+        table.register(c, back?.end?.cid)
         c.registerCallback(callback)
         publish(c)
     }
@@ -115,10 +138,115 @@ object CallRegistry {
 
     private fun ended(c: Call, cid: String) {
         goneIds[c] = cid
-        endedIds.add(cid)
-        listeners.forEach { it(info(c, cid).copy(state = "ended")) }
+        val end = info(c, cid).copy(state = "ended")
+        val lingers = startLinger(c, end)
         firstOutgoing.remove(c)
         progress.forget(cid)
+        if (lingers) return
+        endedIds.add(cid)
+        listeners.forEach { it(end) }
+    }
+
+    // ---- REGISTER: a call that goes on without this app (see [Linger]) ----
+
+    /** A call this app no longer has while the phone is still in it; [end] is told to the clients once it is over. */
+    private class Lingering(val end: CallInfo, val fg: () -> String?) {
+        @Volatile var told = false
+        fun now() = end.copy(state = Linger.state(fg()), cause = null, tone = null, hold = false)
+    }
+    @Volatile private var lingering: Lingering? = null
+    @Volatile private var lastAddedAt = 0L
+    /** The SIM's foreground call as the helper last said ("dialing", "alerting", "active", …), and when. */
+    @Volatile private var lastFg: Pair<String, Long>? = null
+    private val hangingUp = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** Set by the hub: presses the headset's button through adb, which ends the phone's call (no app may end an emergency call). */
+    @Volatile var headsetKey: (() -> Unit)? = null
+
+    /** Telecom has a call going on and a SIM's radio is in one (another app's internet call alone does not count). */
+    @Suppress("DEPRECATION") @SuppressLint("MissingPermission")
+    private fun phoneStillInCall(): Boolean = runCatching {
+        if (!app.getSystemService(TelecomManager::class.java).isInCall) return@runCatching false
+        val tm = app.getSystemService(android.telephony.TelephonyManager::class.java)
+        val subs = app.getSystemService(android.telephony.SubscriptionManager::class.java).activeSubscriptionInfoList.orEmpty()
+        val each = listOf(tm) + subs.map { tm.createForSubscriptionId(it.subscriptionId) }
+        each.any { runCatching { it.callState }.getOrDefault(0) == android.telephony.TelephonyManager.CALL_STATE_OFFHOOK }
+    }.getOrDefault(false)
+
+    /** True when the end of [c] must wait: the phone is still in that call. */
+    private fun startLinger(c: Call, end: CallInfo): Boolean {
+        if (lingering?.end?.cid == end.cid) return true
+        val others = table.values().count { it !== c && it.stateCompat() != Call.STATE_DISCONNECTED }
+        if (!Linger.holdsEnd(end.dir == "out", onTestLine(c), others) || !phoneStillInCall()) return false
+        linger(end)
+        return true
+    }
+
+    private fun linger(end: CallInfo, tell: Boolean = false) {
+        val since = android.os.SystemClock.elapsedRealtime()
+        val l = Lingering(end) { lastFg?.takeIf { it.second >= since - 60_000 }?.first }
+        lingering = l
+        if (tell) tellLinger(l)
+        watchLinger(l)
+    }
+
+    private fun tellLinger(l: Lingering) {
+        l.told = true
+        LinkLog.add("call ${l.end.cid}: Android took it away from REGISTER (an emergency call goes to the phone's own app), but the phone is still in it: kept open")
+        listeners.forEach { it(l.now()) }
+    }
+
+    private fun watchLinger(l: Lingering) {
+        main.postDelayed({
+            if (lingering !== l) return@postDelayed
+            if (!phoneStillInCall()) {
+                lingering = null
+                endedIds.add(l.end.cid)
+                if (l.told) LinkLog.add("call ${l.end.cid}: over on the phone")
+                listeners.forEach { it(l.end) }
+                return@postDelayed
+            }
+            if (!l.told) tellLinger(l)
+            watchLinger(l)
+        }, if (l.told) 700L else 400L)
+    }
+
+    /** Ends a lingering call: Telecom first (it refuses emergency calls), then the headset's button. */
+    @Suppress("DEPRECATION") @SuppressLint("MissingPermission")
+    private fun endLingering(l: Lingering) {
+        if (!hangingUp.compareAndSet(false, true)) return
+        Thread({
+            try {
+                val byTelecom = Build.VERSION.SDK_INT >= 28 && runCatching { app.getSystemService(TelecomManager::class.java).endCall() }.getOrDefault(false)
+                Thread.sleep(900)
+                // Only while the phone is in the call: without one, the button would start the music player.
+                if (lingering === l && phoneStillInCall()) {
+                    val key = headsetKey
+                    val err = if (key == null) "none" else runCatching { key() }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
+                    LinkLog.add("call ${l.end.cid}: Android did not end it (endCall $byTelecom); headset button pressed" + (err?.let { ": failed ($it)" } ?: ""))
+                    Thread.sleep(1500)
+                }
+                if (lingering === l && phoneStillInCall()) {
+                    LinkLog.add("call ${l.end.cid}: still open, it has to be ended on the phone itself")
+                    listeners.forEach { it(l.now()) }   // the client asks again, then says so to its user
+                }
+            } finally { hangingUp.set(false) }
+        }, "end-lingering").apply { isDaemon = true }.start()
+    }
+
+    /** After a client's dial: a call Android never gave to this app at all is shown to the client all the same. */
+    private fun watchDial(number: String, sub: Int?) {
+        val at = android.os.SystemClock.elapsedRealtime()
+        for (ms in longArrayOf(3000, 6000, 10_000, 20_000)) main.postDelayed({
+            if (lingering == null && lastAddedAt < at && table.values().isEmpty() && phoneStillInCall())
+                linger(CallInfo(UUID.randomUUID().toString().substring(0, 8), number, null, "ended", "out", sub, null, null, false, null, null), tell = true)
+        }, ms)
+    }
+
+    /** For the link log: what kind of number was dialed, never the number. */
+    private fun dialKind(number: String): String {
+        val emergency = Build.VERSION.SDK_INT >= 29 && runCatching {
+            app.getSystemService(android.telephony.TelephonyManager::class.java).isEmergencyNumber(number) }.getOrDefault(false)
+        return "${number.count { it.isDigit() }} digits, emergency number: ${if (emergency) "yes" else "no"}"
     }
 
     /** Whether the far end of each outgoing call rings (`alerting` in its state). */
@@ -136,7 +264,12 @@ object CallRegistry {
      * The helper's precise call state (INFO `precise` `{sub, fg, …}`): a SIM's foreground call changed. "alerting" (the
      * far end rings) and "dialing" mark the outgoing SIM call; its state goes out again when its `alerting` changed.
      */
-    fun precise(p: org.json.JSONObject) = main.post { noteProgress(dialingOut(testLine = false), p.optString("fg"), early = true) }
+    fun precise(p: org.json.JSONObject) = main.post {
+        val before = lingering?.now()?.state
+        lastFg = p.optString("fg") to android.os.SystemClock.elapsedRealtime()
+        lingering?.takeIf { it.told && it.now().state != before }?.let { l -> listeners.forEach { it(l.now()) } }
+        noteProgress(dialingOut(testLine = false), p.optString("fg"), early = true)
+    }
 
     /** The test line's stand-in for the network's progress (debug hooks only): [fg] for its outgoing call. */
     fun testProgress(fg: String) = main.post { noteProgress(dialingOut(testLine = true), fg, early = false) }
@@ -179,6 +312,7 @@ object CallRegistry {
     private fun publish(c: Call) {
         if (!isTracked(c)) return   // a callback posted before the call was removed (see CallTable)
         val i = info(c)
+        if (c.stateCompat() == Call.STATE_DISCONNECTED && startLinger(c, i)) return   // the phone is still in it
         listeners.forEach { it(i) }
     }
 
@@ -225,6 +359,7 @@ object CallRegistry {
 
     /** End a call; a call still ringing is rejected (disconnect would only silence it on some builds). */
     fun end(cid: String): Boolean {
+        lingering?.takeIf { it.end.cid == cid || (table[cid] == null && cid !in endedIds) }?.let { endLingering(it); return true }
         val c = callFor(cid) ?: return false
         if (c.stateCompat() == Call.STATE_RINGING) c.reject(false, null) else c.disconnect()
         Log.i(TAG, "end requested for $cid (${stateName(c.stateCompat())})")
@@ -296,7 +431,7 @@ object CallRegistry {
 
     /** Places a real cellular call. [dryRun] validates without dialing. */
     @SuppressLint("MissingPermission")
-    fun dial(ctx: Context, number: String, sub: Int?, dryRun: Boolean = false): String? {
+    fun dial(ctx: Context, number: String, sub: Int?, dryRun: Boolean = false, fromClient: Boolean = false): String? {
         val clean = number.filter { it.isDigit() || it in "+*#," }
         if (clean.isEmpty()) return "empty number"
         val extras = Bundle()
@@ -304,6 +439,10 @@ object CallRegistry {
         if (dryRun) return null
         return try {
             ctx.getSystemService(TelecomManager::class.java).placeCall(Uri.fromParts("tel", clean, null), extras)
+            if (fromClient) {
+                if (clean.count { it.isDigit() } <= 5) LinkLog.add("dial from a client: ${dialKind(clean)}")
+                watchDial(clean, sub)
+            }
             null
         } catch (t: Throwable) {
             t.message ?: t.javaClass.simpleName

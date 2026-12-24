@@ -25,6 +25,8 @@ struct LinkView: View {
                         linkState: model.linkState
                     ) { scanning = true }
                 } else {
+                    HealthSection()
+
                     Section {
                         HStack(spacing: 14) {
                             Image(systemName: model.linkState.isConnected ? "antenna.radiowaves.left.and.right" : "antenna.radiowaves.left.and.right.slash")
@@ -230,6 +232,8 @@ struct LinkView: View {
                         }
                     }
                     .accessibilityIdentifier("link.blocked")
+                    NavigationLink { RecordingsView() } label: { Label("Call recordings", systemImage: "waveform") }
+                        .accessibilityIdentifier("link.recordings")
                 } footer: {
                     JustifiedText("Kept on the Android phone and shared by all your devices.")
                 }
@@ -247,6 +251,8 @@ struct LinkView: View {
                             .accessibilityIdentifier("link.unpair")
                     }
                 }
+
+                SpamSection()
 
                 BatteryAlertSection()
 

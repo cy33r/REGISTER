@@ -13,6 +13,7 @@ struct InCallView: View {
     @State private var keypad = false
     #endif
     @State private var typed = ""
+    @State private var askRecord = false
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
@@ -42,6 +43,12 @@ struct InCallView: View {
             .preferredColorScheme(.dark)
             .animation(.easeInOut(duration: 0.2), value: keypad)
             .onChangeCompat(of: call.uuid) { _ in keypad = false; typed = "" }
+            .alert("Record this call?", isPresented: $askRecord) {
+                Button("Record") { model.toggleRecording() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Tell the other person first: recording without their knowledge may be against the law. The file stays on this iPhone only.")
+            }
         }
     }
 
@@ -101,6 +108,13 @@ struct InCallView: View {
                 .font(.system(size: 17))
                 .opacity(0.75)
                 .accessibilityIdentifier("incall.status")
+            if let since = model.recordingSince {
+                TimelineView(.periodic(from: since, by: 1)) { ctx in
+                    Label(Fa.duration(max(0, Int(ctx.date.timeIntervalSince(since)))), systemImage: "record.circle.fill")
+                        .font(.v(.footnote).weight(.semibold).monospacedDigit()).foregroundStyle(.red)
+                }
+                .accessibilityIdentifier("incall.recording")
+            }
             if CallAudioNotice.forCall(state: call.state, helper: model.status?.helper) == .needsWifi {
                 // The Android phone's audio helper is down and cannot start without Wi-Fi: the call has no audio at all.
                 Label("No call audio: turn on Wi-Fi on the Android phone for a moment.", systemImage: "speaker.slash.fill")
@@ -141,9 +155,11 @@ struct InCallView: View {
                 .accessibilityIdentifier("incall.mute")
             }
             GridRow {
-                RoundControl(icon: "person.badge.plus", label: "Add", on: false) {}
-                    .disabled(true).opacity(0.4)
-                    .accessibilityIdentifier("incall.add")
+                RoundControl(icon: model.recordingSince == nil ? "record.circle" : "stop.circle.fill", label: "Record", on: model.recordingSince != nil) {
+                    if model.recordingSince == nil { askRecord = true } else { model.toggleRecording() }
+                }
+                .disabled(call.state != "active" && model.recordingSince == nil)
+                .accessibilityIdentifier("incall.record")
                 RoundControl(icon: "circle.grid.3x3.fill", label: "Keypad", on: false) { keypad = true }
                     .accessibilityIdentifier("incall.keypad")
                 RoundControl(icon: "person.crop.circle", label: "Contacts", on: false) {
