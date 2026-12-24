@@ -75,7 +75,7 @@ struct SpamView: View {
                     Button { open(c.thread) } label: { ConversationRow(conversation: c) }
                         .buttonStyle(.plain)
                         .swipeActions(edge: .trailing) {
-                            Button { model.markSpam(c.address, false) } label: { Label("Not Spam", systemImage: "tray.and.arrow.up") }.tint(.green)
+                            Button { model.markSpam(c.address, false) } label: { Label("Not Spam", systemImage: "tray.and.arrow.up") }.tint(Look.on)
                         }
                         .contextMenu {
                             Button { model.markSpam(c.address, false) } label: { Label("Not Spam", systemImage: "tray.and.arrow.up") }
@@ -85,7 +85,8 @@ struct SpamView: View {
                 if !list.isEmpty { Text("These texts come without a sound and are never deleted. Swipe one to move it back to Messages.") }
             }
         }
-        .listStyle(.plain)
+        .listStyle(.insetGrouped)
+        .lookList()
         .overlay { if list.isEmpty { EmptyStateView("No Spam", systemImage: "xmark.bin") } }
         .navigationTitle("Spam")
         .navigationBarTitleDisplayMode(.inline)
@@ -99,7 +100,7 @@ struct SpamSection: View {
             Section {
                 Toggle(isOn: Binding(get: { model.spamFilterOn }, set: { model.spamFilterOn = $0 })) {
                     Label("Filter advertising texts", systemImage: "xmark.bin")
-                }.tint(.green)
+                }.tint(Look.on)
             } footer: {
                 JustifiedText("Advertising goes to Messages › Spam without a sound. It is judged on this iPhone, without the internet. Contacts, codes and bank texts never go there, and nothing is deleted.")
             }
@@ -173,6 +174,7 @@ struct RecordingsView: View {
                 if !items.isEmpty { Text("Recordings stay on this iPhone only. Deleting REGISTER deletes them too.") }
             }
         }
+        .lookList()
         .overlay { if items.isEmpty { EmptyStateView("No Recordings", systemImage: "waveform") } }
         .navigationTitle("Call recordings")
         .navigationBarTitleDisplayMode(.inline)
@@ -212,22 +214,34 @@ struct HealthSection: View {
     var body: some View {
         WithPerceptionTracking {
             let list = problems
+            let up = model.linkState.isConnected
             Section {
-                if list.isEmpty {
-                    Label { Text("Everything works").font(.v(.body).weight(.semibold)) } icon: {
-                        Image(systemName: "checkmark.seal.fill").foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 12) {
+                    BridgeView(linked: up)
+                    HStack {
+                        Text("iPhone")
+                        Spacer()
+                        Text(verbatim: up ? "\(model.peerName) · \(Fa.number(model.status?.battery ?? 0))" + (AppLang.isFa ? "٪" : "%") : model.peerName)
                     }
-                } else {
+                    .font(.v(.footnote).weight(.semibold)).foregroundStyle(Look.heroMuted).lineLimit(1)
+                    Text(list.isEmpty ? "Everything works" : up ? "Something needs a look" : "Not connected")
+                        .font(.v(.title2).weight(.bold)).foregroundStyle(.white)
+                    if list.isEmpty {
+                        Text("Calls, texts and sound are ready.").font(.v(.subheadline)).foregroundStyle(Look.heroMuted)
+                    }
                     ForEach(list) { p in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Label { Text(p.text).font(.v(.subheadline)) } icon: { Image(systemName: p.icon).foregroundStyle(.orange) }
+                        VStack(alignment: .leading, spacing: 4) {
+                            Label { Text(p.text).font(.v(.subheadline)) } icon: { Image(systemName: p.icon).foregroundStyle(Look.mint) }
+                                .foregroundStyle(.white)
                             if p.settings, let u = URL(string: UIApplication.openSettingsURLString) {
-                                Link("Open Settings", destination: u).font(.v(.footnote).weight(.semibold))
+                                Link("Open Settings", destination: u).font(.v(.footnote).weight(.semibold)).tint(Look.mint)
                             }
                         }
                     }
                 }
-            } header: { Text("Status") }
+                .padding(.vertical, 8)
+                .listRowBackground(Look.hero)
+            }
             .accessibilityIdentifier("link.health")
             .task(id: model.appActive) {
                 notificationsOff = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .denied

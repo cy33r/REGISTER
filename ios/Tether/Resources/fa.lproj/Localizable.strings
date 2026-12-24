@@ -518,3 +518,13 @@
 "On the Android phone, make REGISTER the default phone app." = "در گوشی اندروید، REGISTER را برنامهٔ تلفن پیش‌فرض کنید.";
 "Call audio is not ready. Connect the Android phone to Wi-Fi for a moment and open REGISTER there." = "صدای تماس آماده نیست. گوشی اندروید را چند لحظه به وای‌فای وصل کنید و REGISTER را در آن باز کنید.";
 "The Android phone's battery is low. Charge it." = "باتری گوشی اندروید کم است. آن را شارژ کنید.";
+
+/* REGISTER 1.6.0 */
+"Android phone and internet" = "گوشی اندروید و اینترنت";
+"Alerts and spam" = "هشدارها و تبلیغات";
+"Look and language" = "ظاهر و زبان";
+"Something needs a look" = "یک مورد نیاز به توجه دارد";
+"Not connected" = "وصل نیست";
+"Calls, texts and sound are ready." = "تماس، پیام و صدا آماده‌اند.";
+"Login code · %@" = "کد ورود · %@";
+"iPhone" = "آیفون";

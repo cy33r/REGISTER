@@ -18,6 +18,7 @@ struct ContactsView: View {
                     Section("Favourites") {
                         ForEach(model.favourites) { c in FavouriteRow(contact: c) }
                     }
+                    .listRowBackground(Look.card)
                 }
                 Section(search.isEmpty && !model.favourites.isEmpty ? "All Contacts" : "") {
                     ForEach(filtered) { c in
@@ -25,7 +26,7 @@ struct ContactsView: View {
                             ContactDetailView(contact: c)
                         } label: {
                             HStack(spacing: 12) {
-                                Avatar(name: c.name, photo: c.photo, size: 36)
+                                Avatar(name: c.name, photo: c.photo, size: 42)
                                 Text(c.name)
                                 if c.starred { Image(systemName: "star.fill").font(.v(.caption2)).foregroundStyle(.yellow) }
                             }
@@ -33,8 +34,10 @@ struct ContactsView: View {
                         .accessibilityIdentifier("contact.\(c.id)")
                     }
                 }
+                .listRowBackground(Look.card)
             }
-            .listStyle(.plain)
+            .listStyle(.insetGrouped)
+            .lookList()
             .accessibilityIdentifier("contacts.list")
             .overlay {
                 if model.data.contacts.isEmpty { EmptyStateView("No contacts", systemImage: "person.crop.circle") }
@@ -79,7 +82,7 @@ struct FavouriteRow: View {
     @ViewBuilder private var bodyContent: some View {
         HStack(spacing: 12) {
             HStack(spacing: 12) {
-                Avatar(name: contact.name, photo: contact.photo, size: 36)
+                Avatar(name: contact.name, photo: contact.photo, size: 42)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(contact.name)
                     if let p = contact.phones.first {

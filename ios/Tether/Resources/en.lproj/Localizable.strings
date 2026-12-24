@@ -477,3 +477,13 @@
 "On the Android phone, make REGISTER the default phone app." = "ON THE ANDROID PHONE, MAKE REGISTER THE DEFAULT PHONE APP.";
 "Call audio is not ready. Connect the Android phone to Wi-Fi for a moment and open REGISTER there." = "CALL AUDIO IS NOT READY. CONNECT THE ANDROID PHONE TO WI-FI FOR A MOMENT AND OPEN REGISTER THERE.";
 "The Android phone's battery is low. Charge it." = "THE ANDROID PHONE'S BATTERY IS LOW. CHARGE IT.";
+
+/* REGISTER 1.6.0 */
+"Android phone and internet" = "ANDROID PHONE AND INTERNET";
+"Alerts and spam" = "ALERTS AND SPAM";
+"Look and language" = "LOOK AND LANGUAGE";
+"Something needs a look" = "SOMETHING NEEDS A LOOK";
+"Not connected" = "NOT CONNECTED";
+"Calls, texts and sound are ready." = "CALLS, TEXTS AND SOUND ARE READY.";
+"Login code · %@" = "LOGIN CODE · %@";
+"iPhone" = "iPhone";

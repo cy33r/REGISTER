@@ -26,18 +26,29 @@ struct RecentsView: View {
     @ViewBuilder private var bodyContent: some View {
         NavigationStack {
             List(selection: editMode.isEditing ? $selected : nil) {
+                if !editMode.isEditing {
+                    HStack(spacing: 8) {
+                        FilterChip(title: "All", on: !missedOnly) { missedOnly = false }
+                        FilterChip(title: "Missed", on: missedOnly) { missedOnly = true }
+                    }
+                    .accessibilityIdentifier("recents.filter")
+                    .listRowSeparator(.hidden).listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                }
                 // REGISTER: a section per day ("Today", "Yesterday", "Mon 24 Nov"), and calls in a row from one number
                 // with the same direction as one line with a count, as the Phone app does.
                 ForEach(days, id: \.title) { day in
                     Section {
-                        ForEach(day.rows) { g in row(g).tag(g.id) }
+                        ForEach(day.rows) { g in row(g).tag(g.id).cardRow() }
                     } header: {
-                        Text(day.title).font(.v(.footnote).weight(.semibold))
+                        Text(day.title).font(.v(.subheadline).weight(.bold)).foregroundStyle(Look.muted)
+                            .padding(.horizontal, 6)
                     }
                 }
             }
             .environment(\.editMode, $editMode)
             .listStyle(.plain)
+            .lookList()
             .accessibilityIdentifier("recents.list")
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
@@ -83,13 +94,6 @@ struct RecentsView: View {
                     }
                     .disabled(model.data.recents.isEmpty)
                 }
-                ToolbarItem(placement: .principal) {
-                    Picker("", selection: $missedOnly) {
-                        Text("All").tag(false)
-                        Text("Missed").tag(true)
-                    }.pickerStyle(.segmented).frame(width: 180)
-                    .accessibilityIdentifier("recents.filter")
-                }
             }
         }
     }
@@ -98,23 +102,26 @@ struct RecentsView: View {
     private func row(_ g: RecentGroup) -> some View {
         let e = g.first
         return Group {
-                HStack(spacing: 12) {
-                    Image(systemName: icon(e.type)).foregroundStyle(e.type == 3 || e.type == 5 ? .red : .secondary).frame(width: 22)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text((e.name ?? model.displayName(e.num)) + (g.count > 1 ? " (\(Fa.number(g.count)))" : ""))
-                            .font(.v(.body).weight(.semibold))
-                            .foregroundStyle(e.type == 3 ? .red : .primary)
-                        HStack(spacing: 6) {
-                            if let sim = model.simName(e.sub) {
-                                Text(sim).font(.v(.caption2)).padding(.horizontal, 5)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
+                let missed = e.type == 3 || e.type == 5
+                let name = e.name ?? model.displayName(e.num)
+                HStack(spacing: 14) {
+                    Avatar(name: name, photo: model.photo(for: e.num), size: 48)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(name + (g.count > 1 ? " (\(Fa.number(g.count)))" : "")).font(.v(.body).weight(.bold)).lineLimit(1)
+                            .foregroundStyle(missed ? Look.missed : Look.ink)
+                        HStack(spacing: 7) {
+                            Image(systemName: icon(e.type)).font(.system(size: 12, weight: .bold)).foregroundStyle(missed ? Look.missed : Look.accent)
+                            if e.dur > 0 {
+                                Text(Fa.duration(Int(e.dur)))
+                                // As long as the talk was: 4 points a minute, 110 at most.
+                                Capsule().fill(Look.accent).frame(width: min(110, max(8, CGFloat(e.dur) / 15)), height: 5).accessibilityHidden(true)
                             }
-                            if e.dur > 0 { Text(Fa.duration(Int(e.dur))) }
+                            if let sim = model.simName(e.sub) { Text(sim).lineLimit(1) }
                         }
-                        .font(.v(.caption)).foregroundStyle(.secondary)
+                        .font(.v(.footnote)).foregroundStyle(Look.muted)
                     }
-                    Spacer()
-                    Text(shortTime(e.date)).font(.v(.caption)).foregroundStyle(.secondary)
+                    Spacer(minLength: 4)
+                    Text(shortTime(e.date)).font(.v(.footnote)).foregroundStyle(Look.muted)
                 }
                 .contentShape(Rectangle())
                 // In Select mode a tap selects the line (the List's own selection) instead of calling.
@@ -209,6 +216,22 @@ struct RecentsView: View {
     }
 }
 
+/// One of a few choices above a list, dark while chosen.
+struct FilterChip: View {
+    let title: LocalizedStringKey
+    let on: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.v(.subheadline).weight(.bold)).foregroundStyle(on ? Look.mint : Look.ink)
+                .padding(.horizontal, 20).frame(minHeight: 44).background(on ? Look.dock : Look.card, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+}
+
 struct KeypadView: View {
     @Environment(\.appModel) private var model
     @Environment(\.router) private var router
@@ -218,20 +241,15 @@ struct KeypadView: View {
     /// Something is on the clipboard (asking that shows no question; what it is is read only when Paste is tapped).
     @State private var canPaste = false
 
-    private let keys: [[(String, String)]] = [
-        [("1", ""), ("2", "ABC"), ("3", "DEF")],
-        [("4", "GHI"), ("5", "JKL"), ("6", "MNO")],
-        [("7", "PQRS"), ("8", "TUV"), ("9", "WXYZ")],
-        [("*", ""), ("0", "+"), ("#", "")],
-    ]
+    private let keys = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["*", "0", "#"]]
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
-        VStack(spacing: 18) {
-            Spacer()
+        VStack(spacing: 14) {
+            Spacer(minLength: 0)
             Text(number.isEmpty ? " " : model.formatted(number))
-                .font(.system(size: 36, weight: .regular, design: .rounded))
+                .font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(Look.ink)
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .environment(\.layoutDirection, .leftToRight)
                 .accessibilityIdentifier("keypad.number")
@@ -250,53 +268,66 @@ struct KeypadView: View {
                 .accessibilityIdentifier("keypad.paste")
             }
             SimPicker(sub: $sub)
-            VStack(spacing: 14) {
-                ForEach(keys.indices, id: \.self) { r in
-                    HStack(spacing: 26) {
-                        ForEach(keys[r], id: \.0) { k in
-                            Button { if k.0 == "0" && longPressedZero { longPressedZero = false } else { longPressedZero = false; number.append(k.0) } } label: {
-                                VStack(spacing: 0) {
-                                    Text(k.0).font(.system(size: 32, weight: .regular, design: .rounded))
-                                    Text(k.1).font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-                                }
-                                .frame(width: 78, height: 78)
-                                .background(Color(.secondarySystemBackground), in: Circle())
+            Spacer(minLength: 0)
+            VStack(spacing: 10) {
+                ForEach(keys, id: \.self) { line in
+                    HStack(spacing: 10) {
+                        ForEach(line, id: \.self) { k in
+                            Button { if k == "0" && longPressedZero { longPressedZero = false } else { longPressedZero = false; number.append(k) } } label: {
+                                KeyFace(key: k).foregroundStyle(Look.ink)
+                                    .frame(maxWidth: .infinity).frame(height: 74)
+                                    .background(Look.card, in: Look.round(28))
+                                    .contentShape(Look.round(28))
                             }
                             .buttonStyle(.plain)
-                            .accessibilityIdentifier("key.\(k.0)")
+                            .accessibilityLabel(Text(verbatim: k))
+                            .accessibilityIdentifier("key.\(k)")
                             // Hold 0 for "+" (the tap that ends the hold must not add a 0 as well).
-                            .simultaneousGesture(LongPressGesture().onEnded { _ in if k.0 == "0" { number.append("+"); longPressedZero = true } })
+                            .simultaneousGesture(LongPressGesture().onEnded { _ in if k == "0" { number.append("+"); longPressedZero = true } })
                         }
                     }
                 }
-            }
-            .environment(\.layoutDirection, .leftToRight)
-            HStack(spacing: 26) {
-                Color.clear.frame(width: 78, height: 78)
-                // A carrier code (*100#, *140*1#…) is a USSD request, answered in the USSD sheet, not a call: dialed as a
-                // call it ran on the Android phone's own screen and nothing came back here (owner, 2026-12-01).
-                Button {
-                    if UssdCode.isValid(number) { model.startUssd(number, sub: sub) } else { model.dial(number, sub: sub) }
-                    // REGISTER: the number goes once it is dialed (the call screen or the code's sheet has it now).
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { number = ""; longPressedZero = false }
-                } label: {
-                    Image(systemName: "phone.fill").font(.system(size: 30)).foregroundStyle(.white).accessibilityLabel(Text("Call"))
-                        .frame(width: 78, height: 78).background(.green, in: Circle())
+                GeometryReader { geo in
+                    let third = (geo.size.width - 20) / 3
+                    HStack(spacing: 10) {
+                        // A carrier code (*100#, *140*1#…) is a USSD request, answered in the USSD sheet, not a call: dialed as a
+                        // call it ran on the Android phone's own screen and nothing came back here (owner, 2026-12-01).
+                        Button {
+                            if UssdCode.isValid(number) { model.startUssd(number, sub: sub) } else { model.dial(number, sub: sub) }
+                            // REGISTER: the number goes once it is dialed (the call screen or the code's sheet has it now).
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { number = ""; longPressedZero = false }
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "phone.fill").font(.system(size: 24))
+                                Text("Call").font(.v(.title3).weight(.bold))
+                            }
+                            .foregroundStyle(.white)
+                            .frame(width: third * 2 + 10, height: 72).background(Look.bubble, in: Look.round(28))
+                        }
+                        .buttonStyle(.plain)
+                        .opacity(number.isEmpty || !model.linkState.isConnected ? 0.45 : 1)
+                        .disabled(number.isEmpty || !model.linkState.isConnected)
+                        .accessibilityIdentifier("keypad.call")
+                        Button { if !number.isEmpty { number.removeLast() } } label: {
+                            Image(systemName: "delete.left").font(.system(size: 24, weight: .semibold)).foregroundStyle(Look.ink)
+                                .frame(width: third, height: 72).background(Look.fill, in: Look.round(28))
+                                .accessibilityLabel(Text("Delete"))
+                        }
+                        .buttonStyle(.plain)
+                        // Held: clears the whole number, as in Tether Client and the Phone app (#101).
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in number = "" })
+                        .accessibilityIdentifier("keypad.delete")
+                        .accessibilityAction(named: Text("Clear")) { number = "" }
+                    }
                 }
-                .disabled(number.isEmpty || !model.linkState.isConnected)
-                .accessibilityIdentifier("keypad.call")
-                Button { if !number.isEmpty { number.removeLast() } } label: {
-                    Image(systemName: "delete.left").font(.system(size: 24)).frame(width: 78, height: 78).accessibilityLabel(Text("Delete"))
-                }
-                // Held: clears the whole number, as in Tether Client and the Phone app (#101).
-                .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in number = "" })
-                .accessibilityIdentifier("keypad.delete")
-                .accessibilityAction(named: Text("Clear")) { number = "" }
-                .opacity(number.isEmpty ? 0 : 1)
+                .frame(height: 72)
             }
+            .frame(maxWidth: 440)
             .environment(\.layoutDirection, .leftToRight)
-            Spacer()
         }
+        .padding(.horizontal, 20).padding(.bottom, 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Look.bg.ignoresSafeArea())
         .onAppear {
             if sub == nil { sub = model.keypadSim }
             #if DEBUG

@@ -84,6 +84,10 @@ struct MessagesView: View {
         NavigationStack(path: $path) {
             // A tap on a row opens it, two fingers swiped down the rows select them (listSelection).
             List(selection: listSelection) {
+                if !selecting && search.isEmpty, let c = model.freshCode {
+                    Section { CodeCard(code: c.code, from: c.from) }.listRowBackground(Look.round(24).fill(Look.mint))
+                }
+                Group {
                 // Search hits are messages, whose ids must not mix with the selected conversations' ids.
                 if !search.isEmpty && !selecting {
                     let hits = searchHits
@@ -138,8 +142,11 @@ struct MessagesView: View {
                         .accessibilityIdentifier("messages.spam")
                     }
                 }
+                }
+                .listRowBackground(Look.card)
             }
-            .listStyle(.plain)
+            .listStyle(.insetGrouped)
+            .lookList()
             .accessibilityIdentifier("messages.list")
             .environment(\.editMode, $editMode)
             .overlay {
@@ -187,7 +194,7 @@ struct MessagesView: View {
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
             .navigationTitle(unreadOnly ? LocalizedStringKey("Unread") : LocalizedStringKey("Messages"))
-            .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
+            .onChangeCompat(of: selecting) { on in withAnimation { router.dockHidden = on } }
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
                     if selecting {
@@ -289,9 +296,7 @@ struct ConversationRow: View {
 
     @ViewBuilder private var bodyContent: some View {
         HStack(spacing: 10) {
-            // Unread marker, where Messages puts it.
-            Circle().fill(conversation.unread > 0 ? Color.blue : Color.clear).frame(width: 10, height: 10)
-            Avatar(name: model.displayName(conversation.address), photo: model.photo(for: conversation.address), size: 46)
+            Avatar(name: model.displayName(conversation.address), photo: model.photo(for: conversation.address), size: 50)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(model.displayName(conversation.address)).font(.v(.body).weight(.semibold)).lineLimit(1)
@@ -306,16 +311,22 @@ struct ConversationRow: View {
                     Spacer()
                     Text(shortTime(conversation.last.date)).font(.v(.subheadline)).foregroundStyle(.secondary)
                 }
-                Text(MessageText.plain(conversation.last.body)).font(.v(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
-                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .topLeading)
+                HStack(alignment: .top, spacing: 8) {
+                    Text(MessageText.plain(conversation.last.body)).font(.v(.subheadline))
+                        .foregroundStyle(conversation.unread > 0 ? Look.ink : Look.muted).lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .topLeading)
+                    if conversation.unread > 0 {
+                        Text(verbatim: Fa.number(conversation.unread)).font(.custom(AppFont.family, fixedSize: 12).weight(.bold))
+                            .foregroundStyle(Look.onAccent).padding(.horizontal, 7).frame(minWidth: 24, minHeight: 24)
+                            .background(Look.accent, in: Capsule())
+                    }
+                }
                 if let sim = model.simName(conversation.last.sub) {
                     Label(sim, systemImage: "simcard").font(.v(.caption2)).foregroundStyle(.secondary).labelStyle(.titleAndIcon)
                 }
             }
         }
-        .padding(.vertical, 2)
-        .listRowInsets(EdgeInsets(top: 6, leading: 8, bottom: 6, trailing: 14))
-        .alignmentGuide(.listRowSeparatorLeading) { _ in 76 }
+        .padding(.vertical, 5)
     }
 }
 
@@ -466,6 +477,7 @@ struct ThreadView: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 8)
             }
+            .background(Look.bg.ignoresSafeArea())
             .accessibilityIdentifier("thread.transcript")
             .bottomAnchoredCompat(proxy, last: reacted.messages.isEmpty ? nil : ThreadView.endID)
             .task(id: thread) {
@@ -602,12 +614,13 @@ struct ThreadView: View {
             }
             #endif
             model.openThread = thread
+            Router.shared.dockHidden = true
             model.markRead(thread: thread)
             sub = model.preferredSim(for: address)
         }
         .onDisappear {
             // The view that replaced this one (the real thread after a first text) may already have set its own.
-            if model.openThread == thread { model.openThread = nil }
+            if model.openThread == thread { model.openThread = nil; Router.shared.dockHidden = false }
         }
     }
 
@@ -656,25 +669,12 @@ struct BubbleShape: Shape {
     var mine: Bool
     var tail: Bool
 
+    /// Round everywhere but at its foot on the sender's side (the last bubble of a run).
     func path(in rect: CGRect) -> Path {
-        let r: CGFloat = min(18, rect.height / 2)
-        var p = Path(roundedRect: rect, cornerRadius: r, style: .continuous)
-        if tail {
-            // Drawn for the trailing (outgoing) side, then mirrored for incoming bubbles.
-            var t = Path()
-            let x = rect.maxX, y = rect.maxY
-            t.move(to: CGPoint(x: x - r, y: y))
-            t.addLine(to: CGPoint(x: x - 4, y: y))
-            t.addQuadCurve(to: CGPoint(x: x + 6, y: y), control: CGPoint(x: x + 1, y: y + 0.5))
-            t.addQuadCurve(to: CGPoint(x: x, y: y - 9), control: CGPoint(x: x + 0.5, y: y - 2))
-            t.addLine(to: CGPoint(x: x, y: y - r))
-            t.closeSubpath()
-            if !mine {
-                t = t.applying(CGAffineTransform(translationX: rect.minX + rect.maxX, y: 0).scaledBy(x: -1, y: 1))
-            }
-            if #available(iOS 17, *) { p = p.union(t) } else { p = Path(p.cgPath.union(t.cgPath)) }   // not addPath: opposite winding would punch a notch where the two overlap
-        }
-        return p
+        let r: CGFloat = min(22, rect.height / 2)
+        let foot: CGFloat = tail ? min(7, r) : r
+        return UnevenRoundedRectangle(topLeadingRadius: r, bottomLeadingRadius: mine ? r : foot,
+                                      bottomTrailingRadius: mine ? foot : r, topTrailingRadius: r, style: .continuous).path(in: rect)
     }
 }
 
@@ -740,9 +740,9 @@ struct Bubble: View {
                     .environment(\.layoutDirection, rich.parsed.rightToLeft ? .rightToLeft : .leftToRight)
                     .multilineTextAlignment(.leading)
                     .tint(mine ? .white : Color("AccentColor"))
-                    .padding(.horizontal, 13).padding(.vertical, 8)
-                    .foregroundStyle(mine ? .white : .primary)
-                    .background(mine ? Color.green : Color(.systemGray5), in: BubbleShape(mine: onRight, tail: tail))
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .foregroundStyle(mine ? .white : Look.ink)
+                    .background(mine ? Look.bubble : Look.card, in: BubbleShape(mine: onRight, tail: tail))
                     .contentShape(.contextMenuPreview, BubbleShape(mine: onRight, tail: false))
                     .environment(\.openURL, OpenURLAction { url in handle(url) })
                     // Double tap, as in Messages; simultaneous so links in the bubble keep working.
@@ -1119,7 +1119,7 @@ struct ComposeView: View {
                 Button { send(text) } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 28))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, canSend ? Color.green : Color(.systemGray3))
+                        .foregroundStyle(.white, canSend ? Look.bubble : Color(.systemGray3))
                 }
                 .disabled(!canSend)
                 .padding(.trailing, 3).padding(.bottom, 3)
@@ -1346,17 +1346,18 @@ struct ThreadComposer: View {
                 } label: {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: 28))
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, canSend ? Color.green : Color(.systemGray3))
+                        .foregroundStyle(.white, canSend ? Look.bubble : Color(.systemGray3))
                 }
                 .disabled(!canSend)
                 .padding(.trailing, 3).padding(.bottom, 3)
                 .accessibilityLabel(Text("Send"))
                 .accessibilityIdentifier("thread.send")
             }
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color(.separator), lineWidth: 1))
         }
-        .padding(.horizontal, 10).padding(.vertical, 6)
-        .background(.bar)
+        .padding(8)
+        .background(Look.card, in: Look.round(28))
+        .padding(.horizontal, 14).padding(.vertical, 6)
+        .background(Look.bg.ignoresSafeArea())
         .sheet(isPresented: $iMessage) {
             IMessageSheet(to: address, text: text) { sent in
                 iMessage = false
@@ -1366,5 +1367,34 @@ struct ThreadComposer: View {
         }
         .onAppear { text = model.draft(for: address) }
         .onDisappear { model.setDraft(text, for: address) }
+    }
+}
+
+/// The one-time code that just came, large, with one tap to copy it.
+struct CodeCard: View {
+    @Environment(\.appModel) private var model
+    let code: String
+    let from: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Login code · \(from)").font(.v(.footnote).weight(.semibold)).lineLimit(1)
+                Text(verbatim: code).font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit().tracking(3)
+                    .environment(\.layoutDirection, .leftToRight)
+            }
+            Spacer(minLength: 4)
+            Button {
+                UIPasteboard.general.string = code
+                model.flash(String(localized: "Copied"))
+            } label: {
+                Text("Copy").font(.v(.headline)).foregroundStyle(.white).padding(.horizontal, 22).frame(minHeight: 46)
+                    .background(Look.mintInk, in: Capsule())
+            }
+            .buttonStyle(.plain)
+        }
+        .foregroundStyle(Look.mintInk)
+        .padding(.vertical, 4)
+        .accessibilityIdentifier("messages.code")
     }
 }
