@@ -4,8 +4,9 @@
 
 <br>
 
-[![دانلود آخرین نسخه](https://img.shields.io/badge/%D8%AF%D8%A7%D9%86%D9%84%D9%88%D8%AF_%D8%A2%D8%AE%D8%B1%DB%8C%D9%86_%D9%86%D8%B3%D8%AE%D9%87-0A6F69?style=for-the-badge)](https://github.com/cy33r/REGISTER/releases/latest)
-[![حمایت مالی](https://img.shields.io/badge/%D8%AD%D9%85%D8%A7%DB%8C%D8%AA_%D9%85%D8%A7%D9%84%DB%8C-DB3D2D?style=for-the-badge)](#donate)
+<a href="https://github.com/cy33r/REGISTER/releases/latest"><img src=".github/assets/btn-download.png" height="52" alt="دانلود آخرین نسخه"></a>
+&nbsp;&nbsp;
+<a href="#donate"><img src=".github/assets/btn-donate.png" height="52" alt="حمایت مالی"></a>
 
 </div>
 
