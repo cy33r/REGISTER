@@ -41,8 +41,8 @@ jobs:
 
   iphone:
     name: iPhone
-    runs-on: macos-15
-    timeout-minutes: 40
+    runs-on: macos-15-intel   # the arm64 runners stayed queued for hours
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: XcodeGen
