@@ -58,6 +58,8 @@ struct EmptyStateView: View {
         self.title = Text(title); image = systemImage; detail = description; searchText = nil
     }
 
+    /// Only for text that is a String already: with a literal this one won, and Persian showed the English words.
+    @_disfavoredOverload
     init(_ title: String, systemImage: String, description: Text? = nil) {
         self.title = Text(title); image = systemImage; detail = description; searchText = nil
     }

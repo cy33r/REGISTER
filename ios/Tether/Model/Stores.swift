@@ -81,6 +81,8 @@ struct Snapshot: Codable {
     var outbox: [OutboxItem]?
     /// Newest call-log id seen in Recents (missed-call badge).
     var recentsSeenUpTo: Int64?
+    /// REGISTER: conversations the owner moved to Spam (true) or out of it (false), by sender (optional: older files lack it).
+    var spamMarks: [String: Bool]?
 }
 
 struct OutboxItem: Codable { var to: String; var body: String; var sub: Int?; var placeholder: Int64 }

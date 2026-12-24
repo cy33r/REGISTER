@@ -33,6 +33,8 @@ import java.util.concurrent.ConcurrentHashMap
 @SuppressLint("MissingPermission")
 class BlePeripheral(private val ctx: Context, private val onTransport: (Transport) -> Unit) {
     companion object {
+        /** REGISTER: this phone drops the link when asked for the longer timeout ([lengthenSoon]). */
+        private const val PREF_NO_LENGTHEN = "ble_no_lengthen"
         /**
          * Debug only (`tools/dbg.sh l2cap off`): no L2CAP listener, so clients link over GATT (comparing transports).
          * Switches itself off after [TestGuards.ONLY_MS] ([TestGuards.noL2capActive]).
@@ -356,6 +358,7 @@ class BlePeripheral(private val ctx: Context, private val onTransport: (Transpor
     /** A session with this central is up: hold the LE link (see above). */
     fun holdLe(address: String) {
         held.add(address)
+        lengthenSoon(address)
         if (address in keeperUp) {
             request(address)
             return
@@ -431,6 +434,34 @@ class BlePeripheral(private val ctx: Context, private val onTransport: (Transpor
 
     fun untune(address: String) = tune(address, high = false)
 
+    private val prefs get() = (ctx.applicationContext as? app.tether.TetherApp)?.prefs
+    /** Connections whose longer timeout was asked for (address), until answered or down. */
+    private val lengthening = ConcurrentHashMap.newKeySet<String>()
+
+    /** REGISTER: a held, idle link gets the longer supervision timeout ([app.tether.core.LongerTimeout]). */
+    private fun lengthenSoon(address: String) {
+        pulseTimer.schedule({
+            runCatching {
+                val g = keepers[address]?.takeIf { address in keeperUp && address in held } ?: return@runCatching
+                if (prefs?.getBoolean(PREF_NO_LENGTHEN, false) == true) return@runCatching
+                if (!priorities.lengthen(address, android.os.SystemClock.elapsedRealtime()).send) return@runCatching
+                lengthening.add(address)
+                val ok = g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
+                LinkLog.add("longer link timeout asked for (now ${linkParams[address] ?: "unknown"})${if (ok) "" else ": refused by Android"}")
+            }
+        }, app.tether.core.LongerTimeout.AFTER_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /** The LE link went down: if it was our unanswered request that dropped it, this phone is not asked again. */
+    private fun lengthenEnded(address: String) {
+        if (!lengthening.remove(address)) return
+        val open = priorities.unansweredMs(address, android.os.SystemClock.elapsedRealtime())
+        if (app.tether.core.LongerTimeout.dropped(open)) {
+            prefs?.edit()?.putBoolean(PREF_NO_LENGTHEN, true)?.apply()
+            LinkLog.add("the link dropped ${open / 1000} s after the unanswered request for a longer timeout: not asked again")
+        }
+    }
+
     private val txSubscribers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
 
     /** Centrals with an LE link right now (from the ACL broadcasts); a GATT pipe without one runs over classic. */
@@ -445,7 +476,7 @@ class BlePeripheral(private val ctx: Context, private val onTransport: (Transpor
      */
     fun onAcl(address: String?, le: Boolean, up: Boolean) {
         address ?: return
-        if (le) { if (up) leLinks.add(address) else { leLinks.remove(address); priorities.connectionDown(address) } }
+        if (le) { if (up) leLinks.add(address) else { leLinks.remove(address); lengthenEnded(address); priorities.connectionDown(address) } }
         val onLe = pipeOnLe[address] ?: return
         if (LinkPolicy.gattPipeEnds(onLe, le, up)) {
             Log.i(TAG, "gatt pipe for $address ends: ${if (le) "LE" else "classic"} link ${if (up) "up" else "down"}")
@@ -493,6 +524,7 @@ class BlePeripheral(private val ctx: Context, private val onTransport: (Transpor
         @Suppress("unused")
         fun onConnectionUpdated(device: BluetoothDevice, interval: Int, latency: Int, timeout: Int, status: Int) {
             linkParams[device.address] = "interval %.2f ms, latency %d, timeout %d ms".format(interval * 1.25, latency, timeout * 10)
+            if (status == 0 && lengthening.remove(device.address)) LinkLog.add("longer link timeout: ${linkParams[device.address]}")
             if (priorities.answered(device.address)) pulseTimer.execute { request(device.address, due = true) }   // a request waited for this answer
             Log.i(TAG, "link ${device.address}: ${linkParams[device.address]}")
         }

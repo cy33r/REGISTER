@@ -125,6 +125,7 @@ struct RootView: View {
             UssdSheet().environment(\.appModel, AppModel.shared)
         }
         .modifier(CallSimQuestion())
+        .modifier(EmergencyQuestion())
         .tint(Color("AccentColor"))
         .task {
             if !model.isPaired { router.tab = .link }

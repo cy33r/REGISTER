@@ -116,6 +116,14 @@ class PriorityPacer(private val minGapMs: Long = 35_000, private val settleMs: L
         return if (wait <= 0) sent(false, nowMs) else Step(send = false, retryInMs = wait)
     }
 
+    /**
+     * REGISTER: one "balanced" on a connection nothing was asked on yet, only for its longer supervision timeout: the
+     * iPhone's own parameters give an idle link up after 0.72 s without an answer (two drops at -26 and -35 dBm,
+     * 2026-12-23), "balanced" after 5 s. The caller asks once the connection has been quiet for a while ([LongerTimeout]).
+     */
+    @Synchronized fun lengthen(nowMs: Long): Step =
+        if (lastSent == null && wanted != true) sent(false, nowMs) else Step(send = false)
+
     /** A delayed request is due: send what the link wants now, if it still differs from what was asked last. */
     @Synchronized fun due(nowMs: Long): Step = wanted?.let { want(it, nowMs) } ?: Step(send = false)
 
@@ -147,10 +155,22 @@ class LinkPriorities(private val minGapMs: Long = 35_000) {
 
     @Synchronized private fun pacer(address: String) = pacers.getOrPut(address) { PriorityPacer(minGapMs) }
     @Synchronized fun want(address: String, high: Boolean, nowMs: Long) = pacer(address).want(high, nowMs)
+    @Synchronized fun lengthen(address: String, nowMs: Long) = pacer(address).lengthen(nowMs)
     @Synchronized fun due(address: String, nowMs: Long) = pacer(address).due(nowMs)
     @Synchronized fun answered(address: String): Boolean = pacers[address]?.answered() ?: false
     @Synchronized fun unansweredMs(address: String, nowMs: Long): Long = pacers[address]?.unansweredMs(nowMs) ?: -1
     /** The LE connection to [address] is gone: the next one starts with nothing asked. */
     @Synchronized fun connectionDown(address: String) { pacers.remove(address) }
     @Synchronized fun forget() { pacers.clear() }
+}
+
+/** REGISTER: when an idle connection is asked for its longer supervision timeout ([PriorityPacer.lengthen]). */
+object LongerTimeout {
+    /** After the session came up: the first sync and the connection's own set-up procedures are over by then. */
+    const val AFTER_MS = 20_000L
+    /** A link that drops this soon after a request that got no answer was dropped by it (the 40 s procedure timeout). */
+    const val BLAME_MS = 60_000L
+
+    /** The connection went down [unansweredMs] after the request with no answer to it: never ask again on this phone. */
+    fun dropped(unansweredMs: Long) = unansweredMs in 0..BLAME_MS
 }

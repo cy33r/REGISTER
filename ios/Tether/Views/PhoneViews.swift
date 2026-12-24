@@ -128,6 +128,14 @@ struct RecentsView: View {
                     Button { model.dial(e.num, sub: e.sub) } label: { Label("Call", systemImage: "phone") }
                     Button { message(e.num) } label: { Label("Message", systemImage: "message") }
                     Button { UIPasteboard.general.string = e.num } label: { Label("Copy", systemImage: "doc.on.doc") }
+                    Menu {
+                        ForEach(CallReminder.choices) { c in
+                            Button(c.title) {
+                                CallReminder.set(number: e.num, name: e.name ?? model.displayName(e.num), minutes: c.minutes)
+                                model.flash(String(localized: "Reminder set"))
+                            }
+                        }
+                    } label: { Label("Remind me to call", systemImage: "bell.badge") }
                     if model.isBlocked(e.num) {
                         Button { model.setBlocked(e.num, false) } label: { Label("Unblock this Caller", systemImage: "hand.raised.slash") }
                     } else {
@@ -207,6 +215,8 @@ struct KeypadView: View {
     @State private var number = ""
     @State private var longPressedZero = false
     @State private var sub: Int?
+    /// Something is on the clipboard (asking that shows no question; what it is is read only when Paste is tapped).
+    @State private var canPaste = false
 
     private let keys: [[(String, String)]] = [
         [("1", ""), ("2", "ABC"), ("3", "DEF")],
@@ -225,17 +235,19 @@ struct KeypadView: View {
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .environment(\.layoutDirection, .leftToRight)
                 .accessibilityIdentifier("keypad.number")
-                .contextMenu {
-                    Button { if let s = UIPasteboard.general.string { number = PhoneNumber.digits(s) } } label: {
-                        Label("Paste", systemImage: "doc.on.clipboard")
-                    }
-                }
             if let name = model.name(for: number), !number.isEmpty {
                 Text(name).font(.v(.subheadline)).foregroundStyle(.secondary)
-            } else {
-                Button { if let s = UIPasteboard.general.string { number = PhoneNumber.digits(s) } } label: {
-                    Label("Paste", systemImage: "doc.on.clipboard").font(.v(.caption))
+            } else if canPaste && number.isEmpty {
+                // iOS's own button: pastes at once, without the "Allow Paste" question.
+                PasteButton(payloadType: String.self) { strings in
+                    let found = strings.lazy.compactMap(PastedNumber.find(in:)).first
+                    DispatchQueue.main.async {
+                        if let found { number = found } else { model.flash(String(localized: "No phone number in the copied text")) }
+                    }
                 }
+                .buttonBorderShape(.capsule)
+                .labelStyle(.titleAndIcon)
+                .accessibilityIdentifier("keypad.paste")
             }
             SimPicker(sub: $sub)
             VStack(spacing: 14) {
@@ -295,6 +307,9 @@ struct KeypadView: View {
             takeRouted()
         }
         .onChangeCompat(of: router.keypadNumber) { _ in takeRouted() }
+        .onAppear { canPaste = UIPasteboard.general.hasStrings }
+        .onChangeCompat(of: model.appActive) { on in if on { canPaste = UIPasteboard.general.hasStrings } }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in canPaste = UIPasteboard.general.hasStrings }
     }
 
     /// A number from a link the owner did not call yet (cancelled, or the Android phone was not connected).

@@ -41,8 +41,8 @@ jobs:
 
   iphone:
     name: iPhone
-    runs-on: macos-15
-    timeout-minutes: 40
+    runs-on: macos-15-intel   # the arm64 runners stayed queued for hours
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: XcodeGen
@@ -50,7 +50,7 @@ jobs:
       # REGISTER: the shared logic the iPhone app relies on (conversations per person, one-time codes, message bodies).
       - name: TetherCore tests
         working-directory: ios/TetherCore
-        run: swift test --filter 'SharedThreadsTests|OneTimeCodeTests|MessageBodiesTests|ContractTests'
+        run: swift test --filter 'RegisterExtrasTests|SharedThreadsTests|OneTimeCodeTests|MessageBodiesTests|ContractTests'
       - name: iPhone app build (Release, unsigned)
         working-directory: ios
         run: >

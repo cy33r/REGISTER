@@ -14,7 +14,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
             let c = UNMutableNotificationContent()
             c.title = String(localized: "Calls paused")
             c.body = String(localized: "The app was closed. Open it again to keep receiving calls and messages from your Android phone.")
-            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "app-closed", content: c,
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: Notifications.appClosedId, content: c,
                 trigger: UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)))
         }
     }
@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         // Create the model (and with it the CBCentralManager) right away: when iOS relaunches us in the
         // background for a Bluetooth event, state restoration needs the manager during launch.
         Notifications.shared.setUp()
+        Notifications.shared.clearAppClosed()   // running again (opened, or relaunched by iOS for Bluetooth)
         MainActor.assumeIsolatedCompat {
             _ = AppModel.shared.calls // CXProvider must exist before a call can be reported
         }
@@ -51,6 +52,14 @@ final class Router {
     var keypadNumber: String?
     /// A call waiting for its SIM (Link › SIM for calls › Ask every time): the dialog of `CallSimQuestion`.
     var simRequest: DialRequest?
+
+    /// REGISTER: an emergency number waiting for the owner's choice (EmergencyQuestion).
+    var emergencyRequest: EmergencyRequest?
+    struct EmergencyRequest: Identifiable, Equatable {
+        let id = UUID()
+        let number: String
+        let sub: Int?
+    }
 
     struct DialRequest: Identifiable, Equatable {
         let id = UUID()

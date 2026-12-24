@@ -322,6 +322,7 @@ final class CallAudio: @unchecked Sendable {
     }
 
     @MainActor func stop() {
+        model.stopRecording()
         q.async {
             self.unobserveSessionRoute(); self.stopLocked(); self.coder = nil; self.remote = nil; self.ringbackStop(); self.muted = false; self.seq = 0
             self.endTone = nil
@@ -609,6 +610,7 @@ final class CallAudio: @unchecked Sendable {
         }
         let pcm = coder.decode(f.payload)
         if SpeechLevel.isSpeech(pcm) { stats.speechFrames += 1 }
+        CallRecorder.shared.far(pcm, rate: coder.rate)
         if Self.echoTest, let back = coder.encode(pcm) {
             link.sendAudio(AudioFrame(codec: coder.id, seq: f.seq, payload: back))
         }
@@ -652,6 +654,7 @@ final class CallAudio: @unchecked Sendable {
         while captureAcc.count >= frame {
             let chunk = silent ? [Int16](repeating: 0, count: frame) : Array(captureAcc.prefix(frame))
             captureAcc.removeFirst(frame)
+            CallRecorder.shared.near(chunk, rate: coder.rate)
             if let payload = coder.encode(chunk) {
                 link.sendAudio(AudioFrame(codec: coder.id, seq: seq, payload: payload))
                 seq &+= 1

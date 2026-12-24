@@ -180,6 +180,8 @@ final class CallController: NSObject {
     private var endedHere = Set<UUID>()
     /// Android phone call ids hung up here: late updates for them must not bring the call back (TetherCore, tested).
     private var hungUp = HangUpGuard()
+    /// Calls hung up here that the Android phone still reports, and how often.
+    private var stillOpen: [String: Int] = [:]
     /// Calls answered here: asked again while the Android phone still reports them ringing (a lost call.answer).
     private var answers = AnswerGuard()
 
@@ -373,6 +375,14 @@ final class CallController: NSObject {
         case .dropAndResend:
             // Still not ended on the Android phone 2 s after we hung up: ask again.
             model.send(c.state == "ringing" ? MsgType.callReject : MsgType.callEnd, CallRef(cid: c.cid))
+            // REGISTER: the second time it is no slow network any more: Android will not let it be ended from here
+            // (an emergency call). The owner must know that the line is still open.
+            stillOpen[c.cid, default: 0] += 1
+            if stillOpen[c.cid] == 2 {
+                LinkJournal.shared.add("call \(c.cid) still open on the Android phone after two hang-ups")
+                model.lastError = String(localized: "The call is still open on the Android phone. Hang up there.")
+                Notifications.shared.showStillOpen()
+            }
             return
         }
         if answers.shouldResend(cid: c.cid, stillRinging: c.state == "ringing" && !c.isElsewhere && !c.isEnded) {
@@ -390,7 +400,7 @@ final class CallController: NSObject {
         let handle = CXHandle(type: .phoneNumber, value: c.num)
         let name = model.name(for: c.num) ?? c.name
 
-        if c.isEnded { remote[c.cid] = nil }
+        if c.isEnded { remote[c.cid] = nil; if stillOpen.removeValue(forKey: c.cid) != nil { Notifications.shared.clearStillOpen() } }
         if !c.isEnded && c.isElsewhere {
             // Answered / dialed / moved to another client: stop ringing or playing here, offer "Move here".
             remote[c.cid] = c

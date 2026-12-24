@@ -226,4 +226,18 @@ class LinkPolicyTest {
         assertFalse(p.due(nowMs = 40_000).send)
         assertTrue(p.want(high = true, nowMs = 41_000).send)
     }
+
+    @Test fun anIdleConnectionIsAskedOnceForALongerTimeout() {
+        val p = PriorityPacer()
+        assertFalse(p.want(high = false, nowMs = 0).send)
+        assertTrue("the first request on this connection", p.lengthen(nowMs = 20_000).send)
+        assertFalse("once", p.lengthen(nowMs = 60_000).send)
+        assertFalse("balanced already", p.want(high = false, nowMs = 80_000).send)
+        assertTrue("a call still gets its fast link", p.want(high = true, nowMs = 90_000).send)
+        val inCall = PriorityPacer()
+        inCall.want(high = true, nowMs = 0)
+        assertFalse("never in a call", inCall.lengthen(nowMs = 20_000).send)
+        assertTrue(LongerTimeout.dropped(40_000))
+        assertFalse("answered", LongerTimeout.dropped(-1))
+    }
 }
