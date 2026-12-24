@@ -23,10 +23,10 @@ struct EmergencyQuestion: ViewModifier {
                 Button("Call with this iPhone") {
                     if let u = URL(string: "tel:\(PhoneNumber.digits(r.number))") { UIApplication.shared.open(u) }
                 }
-                Button("Call through REGISTER") { model.dial(r.number, sub: r.sub, confirmed: true) }
+                Button("Through REGISTER (hang up on Android)") { model.dial(r.number, sub: r.sub, confirmed: true) }
                 Button("Cancel", role: .cancel) {}
             } message: { _ in
-                Text("The surest way is the phone app of this iPhone or of the Android phone. Through REGISTER, Android may take the call over: you may have to speak and hang up on the Android phone.")
+                Text("Use this iPhone's own phone app, or the Android phone. A call through REGISTER cannot be ended from the iPhone: you have to hang up on the Android phone.")
             }
         }
     }

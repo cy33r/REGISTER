@@ -441,8 +441,8 @@
 "Play" = "PLAY";
 "%@ is an emergency number" = "%@ IS AN EMERGENCY NUMBER";
 "Call with this iPhone" = "CALL WITH THIS iPhone";
-"Call through REGISTER" = "CALL THROUGH REGISTER";
-"The surest way is the phone app of this iPhone or of the Android phone. Through REGISTER, Android may take the call over: you may have to speak and hang up on the Android phone." = "THE SUREST WAY IS THE PHONE APP OF THIS iPhone OR OF THE ANDROID PHONE. THROUGH REGISTER, ANDROID MAY TAKE THE CALL OVER: YOU MAY HAVE TO SPEAK AND HANG UP ON THE ANDROID PHONE.";
+"Through REGISTER (hang up on Android)" = "THROUGH REGISTER (HANG UP ON ANDROID)";
+"Use this iPhone's own phone app, or the Android phone. A call through REGISTER cannot be ended from the iPhone: you have to hang up on the Android phone." = "USE THIS iPhone'S OWN PHONE APP, OR THE ANDROID PHONE. A CALL THROUGH REGISTER CANNOT BE ENDED FROM THE iPhone: YOU HAVE TO HANG UP ON THE ANDROID PHONE.";
 "The call is still open on the Android phone. Hang up there." = "THE CALL IS STILL OPEN ON THE ANDROID PHONE. HANG UP THERE.";
 "Call still open" = "CALL STILL OPEN";
 "Spam" = "SPAM";

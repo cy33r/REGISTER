@@ -48,6 +48,27 @@ final class RegisterExtrasTests: XCTestCase {
         XCTAssertFalse(EmergencyNumber.matches("02110"))
     }
 
+    func testACallAndroidRefusesToEndIsToldOnceAndNotAskedAgain() throws {
+        var s = StillOpen()
+        var r = s.note(cid: "a", stays: false, late: false)
+        XCTAssertFalse(r.ask); XCTAssertFalse(r.tell)
+        r = s.note(cid: "a", stays: true, late: true)
+        XCTAssertFalse(r.ask); XCTAssertTrue(r.tell)
+        r = s.note(cid: "a", stays: true, late: true)
+        XCTAssertFalse(r.ask); XCTAssertFalse(r.tell)
+        XCTAssertTrue(s.ended("a"))
+        XCTAssertFalse(s.ended("a"))
+        let c = try JSONDecoder().decode(CallInfo.self, from: Data(#"{"cid":"a","num":"1","state":"active","dir":"out","hold":false,"stays":true}"#.utf8))
+        XCTAssertEqual(c.stays, true)
+    }
+
+    func testALostHangUpIsAskedAgainAFewTimes() {
+        var s = StillOpen()
+        let r = (1...5).map { _ in s.note(cid: "b", stays: false, late: true) }
+        XCTAssertEqual(r.map(\.ask), [true, true, true, false, false])
+        XCTAssertEqual(r.map(\.tell), [false, true, false, false, false])
+    }
+
     func testInternationalNumbers() {
         XCTAssertEqual(PhoneNumber.international("0912 345 6789"), "+989123456789")
         XCTAssertEqual(PhoneNumber.international("+44 7700 900123"), "+447700900123")

@@ -265,12 +265,13 @@ Contact   {id, name, phones:[{n, type, label?}], emails:[...], photo?(base64 JPE
           type: "mobile" | "home" | "work" | "main" | "other"
 CallEntry {id, num, name?, date, dur, type, sub?}
           type: 1 incoming, 2 outgoing, 3 missed, 4 voicemail, 5 rejected, 6 blocked
-Call      {cid, num, name?, state, dir, sub?, since?, cause?, tone?, alerting?, hold, elsewhere?, where?}
+Call      {cid, num, name?, state, dir, sub?, since?, cause?, tone?, alerting?, hold, elsewhere?, where?, stays?}
           state: "ringing" | "dialing" | "connecting" | "active" | "holding" | "ended"
           dir: "in" | "out"; hold: whether hold is supported
           cause: free text from Android's disconnect cause (informational)
           tone: only with state "ended": "busy" | "congestion" | "ended" (builds after 1.2.6, see below)
           alerting: only on an outgoing call that is "dialing" or "connecting": whether the far end rings (builds after 1.3.4, see below)
+          stays: true once Android refused to end the call for a client (an emergency call): only the phone itself can end it (REGISTER 1.6.0)
           elsewhere: the call's audio is on another client, named by `where` (per receiver, see §5.1)
 ```
 
