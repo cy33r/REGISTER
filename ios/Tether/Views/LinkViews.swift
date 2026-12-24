@@ -174,7 +174,7 @@ private struct FirstCallView: View {
                     Text("Ask someone you know to call the SIM number while this device is locked. Answer here when it rings.")
                     Text("Keep the SIM phone within Bluetooth range but far enough away that its microphone cannot pick up your voice. Confirm that you can hear each other on this device.")
                 } footer: {
-                    Text("If either direction fails, use Run call-audio self-test in Link during a call to see which audio paths are available.")
+                    JustifiedText("If either direction fails, use Run call-audio self-test in Link during a call to see which audio paths are available.")
                 }
                 Section("Your results") {
                     ForEach(Check.allCases, id: \.rawValue) { check in
@@ -1237,7 +1237,9 @@ struct PhoneDetailsView: View {
                         LabeledContent {
                             HStack(spacing: 6) { SimStatus(sim: sim, showName: false); Text(sim.carrier.uppercased()) }
                         } label: {
-                            Text("SIM \(sim.slot + 1) · \(sim.name.uppercased())")
+                            // The carrier stands at the end of the row: the SIM's name only when it says something else.
+                            if sim.name.isEmpty || sim.name.uppercased() == sim.carrier.uppercased() { Text("SIM \(sim.slot + 1)") }
+                            else { Text("SIM \(sim.slot + 1) · \(sim.name.uppercased())") }
                         }
                     }
                     LabeledContent("Default phone app", value: s.dialer ? String(localized: "Tether") : String(localized: "Not set"))

@@ -422,12 +422,12 @@
 "SIM for calls" = "SIM FOR CALLS";
 "Phone's default" = "PHONE'S DEFAULT";
 "Ask every time" = "ASK EVERY TIME";
-"Calls from Contacts, Favourites, Messages, links and Shortcuts go out on this SIM. The Keypad starts on it, and Recents calls back on the SIM the call used. Phone's default: the SIM chosen in your conversation with that number, else the Android phone's default for calls." = "CALLS FROM CONTACTS, FAVOURITES, MESSAGES, LINKS AND SHORTCUTS GO OUT ON THIS SIM. THE KEYPAD STARTS ON IT, AND RECENTS CALLS BACK ON THE SIM THE CALL USED. PHONE'S DEFAULT: THE SIM CHOSEN IN YOUR CONVERSATION WITH THAT NUMBER, ELSE THE ANDROID PHONE'S DEFAULT FOR CALLS.";
+"Calls from Contacts, Messages and the Keypad go out on this SIM; Recents calls back on the SIM the call used. Phone's default: the SIM you chose for that person, else Android's." = "CALLS FROM CONTACTS, MESSAGES AND THE KEYPAD GO OUT ON THIS SIM; RECENTS CALLS BACK ON THE SIM THE CALL USED. PHONE'S DEFAULT: THE SIM YOU CHOSE FOR THAT PERSON, ELSE ANDROID'S.";
 "Choose the SIM for this call." = "CHOOSE THE SIM FOR THIS CALL.";
 
 /* Link › Messages › SIM for texts */
 "SIM for texts" = "SIM FOR TEXTS";
-"A new message starts on this SIM. A conversation starts on the SIM its other side last wrote to, so a reply goes out on the SIM the text came in on, or on the SIM you chose in that conversation. Phone's default: the Android phone's default for texts." = "A NEW MESSAGE STARTS ON THIS SIM. A CONVERSATION STARTS ON THE SIM ITS OTHER SIDE LAST WROTE TO, SO A REPLY GOES OUT ON THE SIM THE TEXT CAME IN ON, OR ON THE SIM YOU CHOSE IN THAT CONVERSATION. PHONE'S DEFAULT: THE ANDROID PHONE'S DEFAULT FOR TEXTS.";
+"A new message goes out on this SIM, a reply on the SIM the text came in on. You can change it in each conversation. Phone's default: Android's SIM for texts." = "A NEW MESSAGE GOES OUT ON THIS SIM, A REPLY ON THE SIM THE TEXT CAME IN ON. YOU CAN CHANGE IT IN EACH CONVERSATION. PHONE'S DEFAULT: ANDROID'S SIM FOR TEXTS.";
 
 /* REGISTER 1.5.0 */
 "Record" = "RECORD";

@@ -657,7 +657,8 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         if (!forwardable(s)) return
         targets(real = !TestGuards.isTestNumber(s.addr)).forEach {
             it.send(Message(T.SMS_NEW, JSONObject().put("item", s.json())))
-            if (!app.lists.isMuted(s.thread)) wake(it)
+            val woken = if (app.lists.isMuted(s.thread)) "not asked (muted conversation)" else wake(it)
+            if (s.box == 1) LinkLog.add("new text given to ${it.name}, wake: $woken")
         }
     }
 

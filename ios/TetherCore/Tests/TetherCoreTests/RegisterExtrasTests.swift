@@ -69,6 +69,13 @@ final class RegisterExtrasTests: XCTestCase {
         XCTAssertEqual(r.map(\.tell), [false, true, false, false, false])
     }
 
+    func testSpamFilterIsQuickEnoughForAWholePhone() {
+        let body = "مشتری گرامی، با ۵۰ درصد تخفیف خرید کنید و در قرعه کشی شرکت کنید: https://example.ir/a لغو11"
+        let t = Date()
+        for _ in 0..<500 { XCTAssertEqual(SpamFilter.judge(body: body, sender: "10008000"), .advert) }
+        XCTAssertLessThan(Date().timeIntervalSince(t), 5, "500 conversations, debug build")
+    }
+
     func testInternationalNumbers() {
         XCTAssertEqual(PhoneNumber.international("0912 345 6789"), "+989123456789")
         XCTAssertEqual(PhoneNumber.international("+44 7700 900123"), "+447700900123")

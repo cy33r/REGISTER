@@ -409,7 +409,8 @@ struct ThreadView: View {
     }
 
     /// REGISTER: how many of the newest texts the transcript shows (more with "Earlier messages").
-    private static let page = 250
+    /// Few on purpose: all of them are laid out again whenever the text field grows a line.
+    private static let page = 80
     @State private var limit = ThreadView.page
 
     var body: some View { WithPerceptionTracking { bodyContent } }
@@ -417,7 +418,7 @@ struct ThreadView: View {
     @ViewBuilder private var bodyContent: some View {
         let msgs = model.messages(thread: thread)
         // Reaction texts show on the message they quote, not as bubbles of their own.
-        let reacted = ReactedThread(msgs)
+        let reacted = model.reacted(thread: thread)
         let name = model.displayName(address)
         // In the transcript's order, of the bubbles shown (reaction texts folded into one are not); a message deleted
         // meanwhile is no longer selected.
@@ -1011,6 +1012,7 @@ struct ComposeView: View {
                 toRow
                 Divider()
                 if picked == nil && !to.isEmpty {
+                    let suggestions = suggestions
                     List {
                         ForEach(suggestions, id: \.1) { name, number in
                             Button { pick(name: name, number: number) } label: { personRow(name: name, number: number) }

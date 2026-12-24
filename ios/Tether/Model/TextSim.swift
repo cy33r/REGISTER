@@ -45,7 +45,8 @@ extension AppModel {
     func preferredSim(for address: String) -> Int? {
         let key = PhoneNumber.matchKey(address)
         let conversation = key.isEmpty ? nil
-            : (data.textSim?[key] ?? data.threadSim[key] ?? TextSim.lastIncoming(data.sms, address: address))
+            : (data.textSim?[key] ?? data.threadSim[key] ?? TextSim.lastIncoming(
+                conversations.filter { PhoneNumber.matchKey($0.address) == key }.flatMap { messages(thread: $0.thread) }, address: address))
         return TextSim.resolve(conversation: conversation, setting: TextSim.saved,
                                phoneDefault: status?.defaultSub, sims: sims.map(\.sub))
     }

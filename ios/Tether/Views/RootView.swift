@@ -303,7 +303,7 @@ struct SimPicker: View {
                     Button {
                         sub = sim.sub
                     } label: {
-                        Label("\(sim.name.uppercased()) · \(sim.carrier.uppercased())", systemImage: sub == sim.sub ? "checkmark" : "simcard")
+                        Label(sim.title, systemImage: sub == sim.sub ? "checkmark" : "simcard")
                     }
                 }
                 .onAppear { hideKeyboard() }   // the menu must not open under / over the keyboard

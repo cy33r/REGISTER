@@ -107,7 +107,7 @@ class DialerActivity : Activity() {
         val calls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 0, 0, dp(8)) }
         val sims = runCatching { app.sims.sims() }.getOrDefault(emptyList())
         // One Call button per SIM on a dual-SIM phone (never Android's "ask every time"), one plain button otherwise.
-        if (sims.size > 1) for (s in sims) calls.addView(callButton(getString(R.string.dial_on_sim, s.optString("name"))) { place(s.optInt("sub")) })
+        if (sims.size > 1) for (s in sims) calls.addView(callButton(simTitle(s), getString(R.string.dial_on_sim, simTitle(s))) { place(s.optInt("sub")) })
         else calls.addView(callButton(getString(R.string.dial)) { place(sims.firstOrNull()?.optInt("sub")) })
         root.addView(calls, LinearLayout.LayoutParams(-1, -2))
 
@@ -240,7 +240,8 @@ class DialerActivity : Activity() {
                 else -> R.string.call_type_in
             })
             val arrow = when (e.type) { CallLog.Calls.OUTGOING_TYPE -> "↗"; CallLog.Calls.INCOMING_TYPE -> "↙"; else -> "" }
-            val sim = simName(e.sub)
+            // An isolate: without it the hours after a Latin SIM name jumped in front of it ("۱ · IR-MCI ساعت پیش").
+            val sim = simName(e.sub)?.let { "\u2068$it\u2069" }
             texts.addView(text(listOfNotNull(kind, sim, DateUtils.getRelativeTimeSpanString(e.date).toString()).joinToString(" · ") +
                 (if (arrow.isEmpty()) "" else " $arrow"), R.color.muted, 13f))
             row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
@@ -259,7 +260,7 @@ class DialerActivity : Activity() {
 
     private val simNames by lazy {
         runCatching { app.sims.sims() }.getOrDefault(emptyList()).takeIf { it.size > 1 }
-            ?.associate { it.optInt("sub") to it.optString("name") } ?: emptyMap()
+            ?.associate { it.optInt("sub") to simTitle(it) } ?: emptyMap()
     }
     private fun simName(sub: Int?): String? = sub?.let { simNames[it] }
 
@@ -282,9 +283,13 @@ class DialerActivity : Activity() {
         setOnClickListener { onClick() }
     }
 
+    /** The SIM's name, else its carrier's, in capitals. */
+    private fun simTitle(s: org.json.JSONObject): String =
+        s.optString("name").ifBlank { s.optString("carrier") }.ifBlank { "SIM ${s.optInt("slot") + 1}" }.uppercase(java.util.Locale.ROOT)
+
     /** Wide and teal, with the phone icon and its label (one per SIM on a dual-SIM phone). */
-    private fun callButton(t: String, onClick: () -> Unit) = Button(this).apply {
-        text = t; isAllCaps = false; textSize = 15f; setTextColor(getColor(android.R.color.white)); typeface = resources.getFont(R.font.vazirmatn_bold)
+    private fun callButton(t: String, spoken: String = t, onClick: () -> Unit) = Button(this).apply {
+        text = t; contentDescription = spoken; isAllCaps = false; textSize = 15f; setTextColor(getColor(android.R.color.white)); typeface = resources.getFont(R.font.vazirmatn_bold)
         background = GradientDrawable().apply { cornerRadius = dp(26).toFloat(); setColor(getColor(R.color.call_green)) }
         layoutParams = LinearLayout.LayoutParams(0, dp(68), 1f).apply { setMargins(dp(5), dp(5), dp(5), dp(5)) }
         setPadding(dp(18), 0, dp(18), 0); gravity = Gravity.CENTER; isSingleLine = true; ellipsize = android.text.TextUtils.TruncateAt.END
