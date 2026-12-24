@@ -96,3 +96,15 @@ extension AppModel {
         CallRecorder.shared.stop { MainActor.assumeIsolatedCompat { AppModel.shared.flash(String(localized: "Recording saved")) } }
     }
 }
+
+extension AppModel {
+    /// The newest one-time code of the last 5 minutes that is still unread, for the card on top of Messages.
+    var freshCode: (code: String, from: String)? {
+        let since = Int64((Date().timeIntervalSince1970 - 300) * 1000)
+        let recent = data.sms.filter { $0.incoming && $0.date > since && !$0.read && $0.id > (data.readUpTo[$0.thread] ?? 0) && !isBlocked($0.addr) }
+        for m in recent.sorted(by: { $0.date > $1.date }) {
+            if let code = OneTimeCode.extract(from: m.body) { return (code, displayName(m.addr)) }
+        }
+        return nil
+    }
+}

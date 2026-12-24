@@ -69,6 +69,7 @@
 		E6A8FCAC1B885D30583D39F2 /* RichText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 037EF8B195543E690E67E6E9 /* RichText.swift */; };
 		E93D3DA259746DD05104C371 /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 4C01CCD9ED68CA7601027F9B /* Localizable.strings */; };
 		E94D17DD6D42BF34C5B5A9AC /* Signing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 888EDF1A791F4ABFC8A4EE65 /* Signing.swift */; };
+		18EC48B14F0BAD311000356E /* Look.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98B8B3B2DC87A5F5E9050845 /* Look.swift */; };
 		EBED63E7B47F9E8C559E4FE2 /* MicrophoneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE2741A875314A0305E68074 /* MicrophoneTests.swift */; };
 		F5C87C5424AE219E0C83D698 /* CallController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CBB9A44039858F32A499F1B /* CallController.swift */; };
 		F5F980AA00C9F35EA8DBD777 /* DisplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81CED4113375A394DEACC546 /* DisplayTests.swift */; };
@@ -140,6 +141,7 @@
 		81CED4113375A394DEACC546 /* DisplayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayTests.swift; sourceTree = "<group>"; };
 		87E269068C8032C7E6B2F2BA /* MessagesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagesViews.swift; sourceTree = "<group>"; };
 		888EDF1A791F4ABFC8A4EE65 /* Signing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Signing.swift; sourceTree = "<group>"; };
+		98B8B3B2DC87A5F5E9050845 /* Look.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Look.swift; sourceTree = "<group>"; };
 		89E9230950F516251A08C469 /* AppModelReceivedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModelReceivedTests.swift; sourceTree = "<group>"; };
 		8C59C237747EA4A637D46326 /* Tether.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Tether.xcconfig; sourceTree = "<group>"; };
 		8E8CD87AE84C4513E44FBE37 /* InfoPlist.strings */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = InfoPlist.strings; path = fa.lproj/InfoPlist.strings; sourceTree = "<group>"; };
@@ -221,6 +223,7 @@
 				7E080E7A804FAA834C5B422C /* Notifications.swift */,
 				5C3513B45590F501E37B0418 /* ProblemReportBuilder.swift */,
 				888EDF1A791F4ABFC8A4EE65 /* Signing.swift */,
+				98B8B3B2DC87A5F5E9050845 /* Look.swift */,
 				59E78B07440A9F776F7720DC /* TetherApp.swift */,
 			);
 			path = App;
@@ -581,6 +584,7 @@
 				E6A8FCAC1B885D30583D39F2 /* RichText.swift in Sources */,
 				017D715AD23C03826CD36889 /* RootView.swift in Sources */,
 				E94D17DD6D42BF34C5B5A9AC /* Signing.swift in Sources */,
+				18EC48B14F0BAD311000356E /* Look.swift in Sources */,
 				BC6EB0742A0E13F9AC556974 /* Stores.swift in Sources */,
 				51CC7B28FB1D0CCF5127B6BA /* RegisterExtras.swift in Sources */,
 				603FD7C492722E6BCC58DF92 /* TetherApp.swift in Sources */,
@@ -750,7 +754,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1050099;
+				CURRENT_PROJECT_VERSION = 1060099;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -769,7 +773,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -816,7 +820,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1050099;
+				CURRENT_PROJECT_VERSION = 1060099;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -829,7 +833,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.5.0;
+				MARKETING_VERSION = 1.6.0;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

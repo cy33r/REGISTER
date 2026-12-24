@@ -72,6 +72,13 @@ object Linger {
 
     /** Its state for the clients, from the helper's precise state; unknown counts as connected, so voice goes both ways. */
     fun state(fg: String?): String = if (fg == "dialing" || fg == "alerting") "dialing" else "active"
+
+    /**
+     * Whether its audio may still be bridged: until a client hangs up. From then on the call belongs to whoever holds
+     * the phone: its microphone and volume must be back, for Android may refuse to end the call (an emergency call on a
+     * Galaxy A73, 2026-12-24: 33 s with the phone's microphone muted and nobody on the iPhone).
+     */
+    fun bridges(lingering: Boolean, hungUp: Boolean, otherCall: Boolean): Boolean = if (lingering) !hungUp else otherCall
 }
 
 /** Tracks live calls (from our InCallService) and executes call actions coming from the iPhone. */
@@ -112,13 +119,21 @@ object CallRegistry {
      * Audio is bridged while a call is active or on hold, and also while an outgoing call is dialing,
      * so the iPhone hears the network's ringback.
      */
-    fun wantsAudio() = lingering != null || active().any {
+    fun wantsAudio(): Boolean = lingering.let { l ->
+        Linger.bridges(l != null, l?.hungUp == true, l == null && active().any(::carriesAudio)) }
+
+    private fun carriesAudio(it: Call): Boolean =
         when (it.stateCompat()) {
             Call.STATE_ACTIVE, Call.STATE_HOLDING -> true
             Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_PULLING_CALL -> it.isOutgoing()
             else -> false
         }
-    }
+
+    /** A client hung up a call Android keeps (see [Linger]): it is the phone's own from then on. */
+    fun leftToPhone(): Boolean = lingering?.hungUp == true
+
+    /** Android refused to end this call: only the phone itself can (`stays` in its state for the clients). */
+    fun refusesEnd(cid: String): Boolean = lingering?.let { it.end.cid == cid && it.refused } == true
 
     internal fun added(c: Call) {
         lastAddedAt = android.os.SystemClock.elapsedRealtime()
@@ -152,6 +167,9 @@ object CallRegistry {
     /** A call this app no longer has while the phone is still in it; [end] is told to the clients once it is over. */
     private class Lingering(val end: CallInfo, val fg: () -> String?) {
         @Volatile var told = false
+        /** A client asked to end it: tried once, never again (each try presses the headset's button). */
+        @Volatile var hungUp = false
+        @Volatile var refused = false
         fun now() = end.copy(state = Linger.state(fg()), cause = null, tone = null, hold = false)
     }
     @Volatile private var lingering: Lingering? = null
@@ -161,6 +179,8 @@ object CallRegistry {
     private val hangingUp = java.util.concurrent.atomic.AtomicBoolean(false)
     /** Set by the hub: presses the headset's button through adb, which ends the phone's call (no app may end an emergency call). */
     @Volatile var headsetKey: (() -> Unit)? = null
+    /** Set by the hub: gives a call's audio (microphone, volume) back to this phone at once. */
+    @Volatile var handBack: (() -> Unit)? = null
 
     /** Telecom has a call going on and a SIM's radio is in one (another app's internet call alone does not count). */
     @Suppress("DEPRECATION") @SuppressLint("MissingPermission")
@@ -210,10 +230,16 @@ object CallRegistry {
         }, if (l.told) 700L else 400L)
     }
 
-    /** Ends a lingering call: Telecom first (it refuses emergency calls), then the headset's button. */
+    /**
+     * Ends a lingering call, once: the phone gets its microphone and volume back first, then Telecom is asked (it
+     * refuses emergency calls), then the headset's button. Later requests for the same call change nothing.
+     */
     @Suppress("DEPRECATION") @SuppressLint("MissingPermission")
     private fun endLingering(l: Lingering) {
-        if (!hangingUp.compareAndSet(false, true)) return
+        if (l.hungUp || !hangingUp.compareAndSet(false, true)) return
+        l.hungUp = true
+        LinkLog.add("call ${l.end.cid}: hung up from a client: the phone has its microphone and volume back")
+        runCatching { handBack?.invoke() }.onFailure { Log.w(TAG, "call audio not handed back: ${it.message}") }
         Thread({
             try {
                 val byTelecom = Build.VERSION.SDK_INT >= 28 && runCatching { app.getSystemService(TelecomManager::class.java).endCall() }.getOrDefault(false)
@@ -227,7 +253,8 @@ object CallRegistry {
                 }
                 if (lingering === l && phoneStillInCall()) {
                     LinkLog.add("call ${l.end.cid}: still open, it has to be ended on the phone itself")
-                    listeners.forEach { it(l.now()) }   // the client asks again, then says so to its user
+                    l.refused = true
+                    listeners.forEach { it(l.now()) }   // with `stays`: the client says so to its user
                 }
             } finally { hangingUp.set(false) }
         }, "end-lingering").apply { isDaemon = true }.start()

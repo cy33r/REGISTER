@@ -20,6 +20,7 @@ struct RootView: View {
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ObservedObject private var updates = UpdateCheck.shared
+    @State private var keyboardUp = false
 
     @ViewBuilder private var bodyContent: some View {
         @Perception.Bindable var router = router
@@ -37,32 +38,33 @@ struct RootView: View {
             if model.isPaired || router.tab != .link { StatusStrip() }
             TabView(selection: $router.tab) {
                 RecentsView()
-                    .tabItem { Label("Recents", systemImage: "clock") }
-                    .badge(model.missedCount)
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(Router.Tab.recents)
                 ContactsView()
-                    .tabItem { Label("Contacts", systemImage: "person.crop.circle") }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(Router.Tab.contacts)
                 KeypadView()
-                    .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(Router.Tab.keypad)
                 MessagesView()
-                    .tabItem { Label("Messages", systemImage: "message") }
-                    .badge(model.unreadTotal)
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(Router.Tab.messages)
                 LinkView()
-                    .tabItem { Label("Link", systemImage: "antenna.radiowaves.left.and.right") }
-                    .badge(updates.hasNews ? Text(verbatim: "1") : nil)
+                    .toolbar(.hidden, for: .tabBar)
                     .tag(Router.Tab.link)
             }
+            if !router.dockHidden && !keyboardUp { Dock(linkNews: updates.hasNews).transition(.move(edge: .bottom)) }
         }
+        .background(Look.bg.ignoresSafeArea())
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .overlay(alignment: .bottom) {
             if let err = model.lastError {
                 Text(err)
                     .font(.v(.footnote))
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(.thinMaterial, in: Capsule())
-                    .padding(.bottom, 64)
+                    .padding(.bottom, 88)
                     .onTapGesture { model.lastError = nil }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -73,7 +75,7 @@ struct RootView: View {
                     .font(.v(.footnote).weight(.semibold))
                     .padding(.horizontal, 14).padding(.vertical, 10)
                     .background(.thinMaterial, in: Capsule())
-                    .padding(.bottom, 64)
+                    .padding(.bottom, 88)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -191,7 +193,7 @@ struct StatusStrip: View {
 
     private var dotColor: Color {
         switch model.linkState {
-        case .connected: .green
+        case .connected: Look.on
         case .connecting, .handshaking: .orange
         case .searching: model.isPaired ? .orange : .gray
         default: model.isPaired ? .red : .gray
@@ -202,7 +204,7 @@ struct StatusStrip: View {
         if model.isPaired, !model.linkState.isConnected, model.linkState != .searching {
             return Color.red.opacity(0.12)
         }
-        return Color(.secondarySystemBackground)
+        return Look.bg
     }
 
     private var stateText: LocalizedStringKey {
@@ -271,19 +273,19 @@ struct Avatar: View {
             if let photo, let data = Data(base64Encoded: photo), let img = UIImage(data: data) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
+                let c = Look.avatar(name)
                 ZStack {
-                    LinearGradient(colors: [Color(red: 0.65, green: 0.67, blue: 0.72), Color(red: 0.52, green: 0.54, blue: 0.58)],   // theme: ok, Apple's contact-avatar grey
-                                   startPoint: .top, endPoint: .bottom)
+                    c.ground
                     if let text = AvatarImage.initials(name) {
-                        Text(text).font(.system(size: size * 0.42, weight: .medium)).foregroundStyle(.white)
+                        Text(text).font(.custom(AppFont.family, fixedSize: size * 0.36).weight(.bold)).foregroundStyle(c.letter)
                     } else {
-                        Image(systemName: "person.fill").font(.system(size: size * 0.5)).foregroundStyle(.white)
+                        Image(systemName: "person.fill").font(.system(size: size * 0.44)).foregroundStyle(c.letter)
                     }
                 }
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Circle())
+        .clipShape(Look.square(size))
     }
 }
 

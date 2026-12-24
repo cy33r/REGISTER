@@ -135,18 +135,20 @@ public struct CallInfo: Codable, Equatable, Hashable, Sendable {
     /// ring yet; nil: the phone cannot tell (older Android phone apps, phones without precise call state, its helper
     /// not running). Clients ring back only from `true`, or after ``RingbackGate/fallbackSeconds`` when it is nil.
     public var alerting: Bool?
+    /// REGISTER: Android refused to end this call (an emergency call): it can only be ended on the Android phone.
+    public var stays: Bool?
 
     enum CodingKeys: String, CodingKey {
-        case cid, num, name, state, dir, sub, since, cause, hold, elsewhere, tone, alerting
+        case cid, num, name, state, dir, sub, since, cause, hold, elsewhere, tone, alerting, stays
         case at = "where"
     }
 
     public init(cid: String, num: String, name: String? = nil, state: String, dir: String,
                 sub: Int? = nil, since: Int64? = nil, cause: String? = nil, hold: Bool = false,
-                elsewhere: Bool? = nil, at: String? = nil, tone: String? = nil, alerting: Bool? = nil) {
+                elsewhere: Bool? = nil, at: String? = nil, tone: String? = nil, alerting: Bool? = nil, stays: Bool? = nil) {
         self.cid = cid; self.num = num; self.name = name; self.state = state; self.dir = dir
         self.sub = sub; self.since = since; self.cause = cause; self.hold = hold
-        self.elsewhere = elsewhere; self.at = at; self.tone = tone; self.alerting = alerting
+        self.elsewhere = elsewhere; self.at = at; self.tone = tone; self.alerting = alerting; self.stays = stays
     }
 
     public var isElsewhere: Bool { elsewhere == true }
@@ -650,6 +652,26 @@ public struct HangUpGuard: Sendable {
         if age > 2 { hungUp[cid] = now; return .dropAndResend }
         return .drop
     }
+}
+
+/// REGISTER: what follows from the states of a call that was hung up here and goes on: ask again a few times (the
+/// request may have been lost), never when Android said it refuses; tell the owner once.
+public struct StillOpen: Sendable {
+    private var asked: [String: Int] = [:]
+    private var told: Set<String> = []
+    public init() {}
+
+    /// [late]: the guard's `dropAndResend`, the call goes on 2 s after the last hang-up.
+    public mutating func note(cid: String, stays: Bool, late: Bool) -> (ask: Bool, tell: Bool) {
+        if late { asked[cid, default: 0] += 1 }
+        let n = asked[cid] ?? 0
+        let tell = (stays || n >= 2) && !told.contains(cid)
+        if tell { told.insert(cid) }
+        return (late && !stays && n <= 3, tell)
+    }
+
+    /// The call ended: true when the owner had been told that it is open.
+    public mutating func ended(_ cid: String) -> Bool { asked[cid] = nil; return told.remove(cid) != nil }
 }
 
 /// A call answered here that the Android phone still reports ringing: the call.answer may have been lost (on L2CAP the

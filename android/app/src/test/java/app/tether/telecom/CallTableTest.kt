@@ -34,6 +34,14 @@ class CallTableTest {
         assertEquals("old", table.register("a"))
     }
 
+    @Test fun aHungUpCallAndroidKeepsGoesBackToThePhone() {
+        assertEquals(true, Linger.bridges(lingering = true, hungUp = false, otherCall = false))
+        assertEquals("the phone's microphone is back", false, Linger.bridges(lingering = true, hungUp = true, otherCall = false))
+        assertEquals("no other call takes the phone's microphone", false, Linger.bridges(lingering = true, hungUp = true, otherCall = true))
+        assertEquals(true, Linger.bridges(lingering = false, hungUp = false, otherCall = true))
+        assertEquals(false, Linger.bridges(lingering = false, hungUp = false, otherCall = false))
+    }
+
     @Test fun onlyTheOneOutgoingSimCallCanLinger() {
         assertEquals(true, Linger.holdsEnd(outgoing = true, testLine = false, otherCalls = 0))
         assertEquals(false, Linger.holdsEnd(outgoing = false, testLine = false, otherCalls = 0))

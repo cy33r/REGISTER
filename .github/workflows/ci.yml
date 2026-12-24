@@ -41,7 +41,7 @@ jobs:
 
   iphone:
     name: iPhone
-    runs-on: macos-15-intel   # the arm64 runners stayed queued for hours
+    runs-on: macos-26   # 1.6.0 tries another pool than 1.5.0 (macos-15-intel): whichever Mac comes first checks the code
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

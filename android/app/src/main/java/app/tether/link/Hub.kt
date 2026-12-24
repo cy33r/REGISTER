@@ -147,10 +147,10 @@ class Hub(private val app: TetherApp) : ConnectionListener {
 
     /** Whether the phone shows its own call screen for the call now (the "show it while bridged" setting, AudioOwner). */
     fun showsCallScreen(): Boolean =
-        AudioOwner.showsPhoneScreen(app.prefs.getBoolean(PREF_CALL_SCREEN, true), audio.owner, helper.audioBlocked() || audio.givenBack,
+        AudioOwner.showsPhoneScreen(app.prefs.getBoolean(PREF_CALL_SCREEN, true), audio.owner, helper.audioBlocked() || audio.onThisPhone,
             ringingWithClient = CallRegistry.list().any { it.state == "ringing" } && targets(real = true).isNotEmpty())
     /** Whether the calls' audio is on the phone itself (AudioOwner.onPhone): its call screen then has every control. */
-    fun callOnPhone(): Boolean = AudioOwner.onPhone(audio.owner, audio.running, helper.audioBlocked() || audio.givenBack)
+    fun callOnPhone(): Boolean = AudioOwner.onPhone(audio.owner, audio.running, helper.audioBlocked() || audio.onThisPhone)
     /** The client that has (or is to have) the calls' audio, for the phone's call screen ("on iPhone"). */
     fun callClientName(): String? = audio.announcedOwner()?.name
     private val radioPushPending = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -219,6 +219,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         // The network's progress of a SIM call (precise call state): `alerting` in its state, for the clients' ringback.
         helper.onPrecise = { CallRegistry.precise(it) }
         CallRegistry.headsetKey = { app.adbShell("cmd media_session dispatch headsethook") }
+        CallRegistry.handBack = { audio.handBack() }
         // Airplane mode switched on from a client before a restart: keep the fail-safe running.
         if (app.prefs.getBoolean("airplane_by_tether", false)) bg { airplaneFailSafe(true) }
         // Call events go out from the Telecom callback itself, ahead of anything queued (ring latency).
@@ -1057,8 +1058,9 @@ class Hub(private val app: TetherApp) : ConnectionListener {
     fun callJson(info: CallInfo, c: Connection): JSONObject {
         val o = info.json()
         val t = audio.announcedOwner()
-        if (AudioOwner.elsewhere(info.state, t, c, helper.audioBlocked() || audio.givenBack))
+        if (AudioOwner.elsewhere(info.state, t, c, helper.audioBlocked() || audio.onThisPhone))
             o.put("elsewhere", true).put("where", AudioOwner.where(t?.takeIf { it !== c }?.name, app.keys.deviceName()))
+        if (CallRegistry.refusesEnd(info.cid)) o.put("stays", true)
         return o
     }
 
@@ -1189,6 +1191,10 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         @Volatile var target: Connection? = null; private set
         /** This call's audio went back to the phone: its downlink read only zeros ([onHelperPath]). Until no call is left. */
         @Volatile var givenBack = false; private set
+        /** The call is the phone's own now: [givenBack], or hung up by a client while Android keeps it (Linger). */
+        val onThisPhone: Boolean get() = givenBack || CallRegistry.leftToPhone()
+        /** The phone gets a call's audio back now, not at the next check a second later. */
+        fun handBack() { audioCtl.execute { reconcile(); broadcastCalls(); pushStatus() } }
         /** The bridged call that runs now read only zeros; when its bridging started (elapsed ms). */
         @Volatile private var zerosThisCall = false
         @Volatile private var bridgedAt = 0L

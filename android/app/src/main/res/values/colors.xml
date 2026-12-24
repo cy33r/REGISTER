@@ -1,25 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Light mode (the phone's day theme); values-night holds the dark ones. iPhone-like system colors. -->
 <resources>
-    <color name="accent">#007AFF</color>
+    <color name="accent">#0A6F69</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="background">#F2F2F7</color>
+    <color name="background">#EDF2F1</color>
     <color name="surface">#FFFFFF</color>
-    <color name="fill">#E4E4EA</color>
+    <color name="fill">#DCE5E5</color>
     <color name="surface_raised">#FFFFFF</color>
-    <color name="tile_orange">#FF9500</color>
-    <color name="tile_blue">#007AFF</color>
-    <color name="tile_gray">#8E8E93</color>
-    <color name="tile_purple">#AF52DE</color>
-    <color name="tile_green">#34C759</color>
-    <color name="hairline">#1F3C3C43</color>
-    <color name="text">#1C1C1E</color>
-    <color name="muted">#6C6C70</color>
-    <color name="ok">#248A3D</color>
-    <color name="warn">#C93400</color>
-    <color name="bad">#D70015</color>
-    <color name="call_green">#34C759</color>
-    <color name="call_red">#FF3B30</color>
+    <color name="tile_orange">#8A5A00</color>
+    <color name="tile_blue">#33439A</color>
+    <color name="tile_gray">#4C6064</color>
+    <color name="tile_purple">#6A3F96</color>
+    <color name="tile_green">#0A6F69</color>
+    <color name="hairline">#1F0C1F22</color>
+    <color name="text">#0C1F22</color>
+    <color name="muted">#4C6064</color>
+    <color name="ok">#0A6F69</color>
+    <color name="warn">#A8480A</color>
+    <color name="bad">#B3301F</color>
+    <color name="call_green">#0A6F69</color>
+    <color name="call_red">#DB3D2D</color>
+    <color name="soft">#D5EAE6</color>
+    <color name="on_soft">#07504C</color>
+    <color name="hero">#0A2427</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_muted">#B9D3D5</color>
+    <color name="mint">#9FF0E1</color>
+    <color name="on_mint">#06302D</color>
+    <color name="call_answer">#0F857C</color>
+    <color name="call_panel">#12323A</color>
+    <color name="call_key">#1D3F43</color>
     <color name="icon_bg">#0E1314</color>
     <bool name="light_bars">true</bool>
 </resources>

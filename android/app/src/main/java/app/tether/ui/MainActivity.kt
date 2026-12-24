@@ -184,24 +184,26 @@ class MainActivity : Activity() {
     }
 
     private fun renderHome() {
-        // Header: the app's icon, name and version.
+        // Header: name, version and the phone's own dial pad.
         val head = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), dp(4), dp(6), dp(18))
+            setPadding(dp(6), dp(4), dp(6), dp(16))
         }
-        head.addView(ImageView(this).apply {
-            setImageResource(R.mipmap.ic_launcher)
-            layoutParams = LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginEnd = dp(12) }
-        })
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        names.addView(oneLine(getString(R.string.app_name), R.color.text, 22f, bold = true))
-        names.addView(oneLine(getString(R.string.version_label, ltr(appVersion())), R.color.muted, 13f))
-        head.addView(names)
+        names.addView(oneLine(getString(R.string.app_name), R.color.text, 30f, bold = true).apply { letterSpacing = 0.04f })
+        names.addView(oneLine(getString(R.string.version_label, ltr(appVersion())), R.color.muted, 14f))
+        head.addView(names, LinearLayout.LayoutParams(0, -2, 1f))
+        head.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_ui_dialpad); setColorFilter(color(R.color.on_mint)); setPadding(dp(13), dp(13), dp(13), dp(13))
+            background = Look.shape(this@MainActivity, R.color.mint, 18)
+            contentDescription = getString(R.string.row_keypad); isClickable = true; isFocusable = true
+            setOnClickListener { runCatching { startActivity(Intent(this@MainActivity, DialerActivity::class.java)) } }
+        }, LinearLayout.LayoutParams(dp(50), dp(50)))
         root.addView(head)
 
-        // The link: state, paired iPhones, pairing.
-        val link = card(null)
-        linkSection(link)
+        // The link: its state on the bridge, then paired iPhones and pairing.
+        hero()
+        linkSection(card(null))
 
         // Setup: in full until every step is done, then one line.
         val steps = setupSteps()
@@ -217,12 +219,6 @@ class MainActivity : Activity() {
         // Settings.
         val h = app.hub.audio.helperStatus()
         val running = h.optString("state") == "running"
-        // REGISTER: the phone's own dial pad and recent calls (calls on this phone itself).
-        val calls = group(null)
-        calls.addView(row(R.drawable.ic_link_phone, R.color.tile_green, getString(R.string.row_keypad), null, last = true) {
-            runCatching { startActivity(Intent(this, DialerActivity::class.java)) }
-        })
-
         val g = group(getString(R.string.section_settings))
         g.addView(row(R.drawable.ic_call, R.color.tile_orange, getString(R.string.section_audio),
             getString(if (running) R.string.helper_on else R.string.helper_stopped), valueColor = if (running) R.color.muted else R.color.warn) { open(Page.AUDIO) })
@@ -263,16 +259,30 @@ class MainActivity : Activity() {
         return list
     }
 
-    private fun linkSection(link: LinearLayout) {
+    /** The dark card on top: the two phones, and in words whether they are linked. */
+    private fun hero() {
         val svc = LinkService.running
         val conn = app.hub.conn
-        val (state, stateColor) = when {
-            svc?.peripheral?.enabled == false -> getString(R.string.state_bt_off) to R.color.bad
-            conn?.isUp == true -> getString(R.string.state_connected) + " · " + conn.transport.label.uppercase() to R.color.ok
-            !app.keys.isPaired -> getString(R.string.state_unpaired) to R.color.warn
-            else -> getString(R.string.state_waiting) to R.color.muted
+        val up = conn?.isUp == true
+        val state = getString(when {
+            svc?.peripheral?.enabled == false -> R.string.state_bt_off
+            up -> R.string.state_connected
+            !app.keys.isPaired -> R.string.state_unpaired
+            else -> R.string.state_waiting
+        })
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(20), dp(20), dp(18))
+            background = Look.shape(this@MainActivity, R.color.hero, 32)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
         }
-        link.addView(statusLine(state, stateColor))
+        c.addView(BridgeView(this).apply { linked = up }, LinearLayout.LayoutParams(-1, dp(44)))
+        c.addView(oneLine(state, R.color.hero_text, 23f, bold = true).apply { setPadding(0, dp(12), 0, 0) })
+        val to = if (up) app.hub.targets().joinToString(" · ") { ltr(it.name.uppercase()) }.ifEmpty { null } else null
+        if (to != null) c.addView(oneLine(to, R.color.hero_muted, 15f))
+        root.addView(c)
+    }
+
+    private fun linkSection(link: LinearLayout) {
         // Paired devices: connected ones are marked; each can be removed on its own.
         val live = app.hub.targets()
         for (cl in app.keys.centrals()) {
@@ -587,9 +597,8 @@ class MainActivity : Activity() {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(12), dp(16), dp(14))
-            background = GradientDrawable().apply { setColor(color(R.color.surface)); cornerRadius = dp(14).toFloat() }
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
-            elevation = dp(1).toFloat()
+            background = GradientDrawable().apply { setColor(color(R.color.surface)); cornerRadius = dp(26).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
         }
         root.addView(c)
         return c
@@ -612,11 +621,11 @@ class MainActivity : Activity() {
         if (!isFa) letterSpacing = 0.05f
         setTextColor(if (secondary) color(R.color.accent) else color(R.color.on_accent))
         background = GradientDrawable().apply {
-            cornerRadius = dp(22).toFloat()
+            cornerRadius = dp(26).toFloat()
             if (secondary) setStroke(dp(1), color(R.color.accent)) else setColor(color(if (danger) R.color.bad else R.color.accent))
         }
         stateListAnimator = null
-        layoutParams = LinearLayout.LayoutParams(if (full) -1 else -2, dp(44)).apply { topMargin = dp(10) }
+        layoutParams = LinearLayout.LayoutParams(if (full) -1 else -2, dp(52)).apply { topMargin = dp(10) }
         setPadding(dp(20), 0, dp(20), 0)
         setOnClickListener { onClick() }
     }
@@ -649,8 +658,8 @@ class MainActivity : Activity() {
         if (title != null) root.addView(oneLine(title.uppercase(), R.color.muted, 13f).apply { setPadding(dp(16), dp(2), dp(16), dp(7)) })
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = GradientDrawable().apply { setColor(color(R.color.surface)); cornerRadius = dp(14).toFloat() }
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(18) }
+            background = GradientDrawable().apply { setColor(color(R.color.surface)); cornerRadius = dp(26).toFloat() }
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) }
             clipToOutline = true
         }
         root.addView(c)
@@ -663,17 +672,17 @@ class MainActivity : Activity() {
         val wrap = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val r = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(14), dp(11), dp(12), dp(11)); minimumHeight = dp(52)
+            setPadding(dp(14), dp(10), dp(14), dp(10)); minimumHeight = dp(60)
             isClickable = true; isFocusable = true
             background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(color(R.color.fill)), null,
                 android.graphics.drawable.ColorDrawable(Color.WHITE))
             setOnClickListener { onClick() }
         }
         r.addView(ImageView(this).apply {
-            setImageResource(icon); setColorFilter(Color.WHITE)
-            setPadding(dp(5), dp(5), dp(5), dp(5))
-            background = GradientDrawable().apply { setColor(color(tile)); cornerRadius = dp(8).toFloat() }
-            layoutParams = LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(12) }
+            setImageResource(icon); setColorFilter(color(tile))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = Look.shape(this@MainActivity, tile, 13).apply { alpha = 34 }
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(12) }
         })
         r.addView(oneLine(title, R.color.text, 15f).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
         if (value != null) r.addView(oneLine(value, valueColor, 13f).apply {
@@ -690,7 +699,7 @@ class MainActivity : Activity() {
         wrap.addView(r)
         if (!last) wrap.addView(View(this).apply {
             setBackgroundColor(color(R.color.hairline))
-            layoutParams = LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(56) }
+            layoutParams = LinearLayout.LayoutParams(-1, 1).apply { marginStart = dp(64) }
         })
         return wrap
     }
@@ -702,17 +711,6 @@ class MainActivity : Activity() {
         textDirection = dir; textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         if (bold) setTypeface(typeface, Typeface.BOLD)
         if (!isFa) letterSpacing = 0.03f
-    }
-
-    /** The link's state: a coloured dot and the state in bold. */
-    private fun statusLine(t: String, colorId: Int): View {
-        val r = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        r.addView(View(this).apply {
-            background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color(colorId)) }
-            layoutParams = LinearLayout.LayoutParams(dp(10), dp(10)).apply { marginEnd = dp(8) }
-        })
-        r.addView(oneLine(t, colorId, 15f, bold = true).apply { layoutParams = LinearLayout.LayoutParams(0, -2, 1f) })
-        return r
     }
 
     /** Back goes home from a page (Android 13+ through the back dispatcher, which Android 16 apps must use). */

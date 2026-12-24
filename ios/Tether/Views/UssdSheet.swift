@@ -43,7 +43,7 @@ struct UssdSheet: View {
                                     .multilineTextAlignment(.leading)
                                     .textSelection(.enabled)
                                     .padding(.horizontal, 13).padding(.vertical, 8)
-                                    .background(line.fromMe ? Color.green : Color(.systemGray5),
+                                    .background(line.fromMe ? Look.bubble : Look.fill,
                                                 in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                                     .environment(\.layoutDirection, line.rightToLeft ? .rightToLeft : .leftToRight)
                                     .accessibilityIdentifier(line.fromMe ? "ussd.sent" : "ussd.answer")

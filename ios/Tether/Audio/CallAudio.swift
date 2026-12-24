@@ -611,6 +611,7 @@ final class CallAudio: @unchecked Sendable {
         let pcm = coder.decode(f.payload)
         if SpeechLevel.isSpeech(pcm) { stats.speechFrames += 1 }
         CallRecorder.shared.far(pcm, rate: coder.rate)
+        CallLevel.shared.note(pcm)
         if Self.echoTest, let back = coder.encode(pcm) {
             link.sendAudio(AudioFrame(codec: coder.id, seq: f.seq, payload: back))
         }
@@ -655,6 +656,7 @@ final class CallAudio: @unchecked Sendable {
             let chunk = silent ? [Int16](repeating: 0, count: frame) : Array(captureAcc.prefix(frame))
             captureAcc.removeFirst(frame)
             CallRecorder.shared.near(chunk, rate: coder.rate)
+            CallLevel.shared.note(chunk)
             if let payload = coder.encode(chunk) {
                 link.sendAudio(AudioFrame(codec: coder.id, seq: seq, payload: payload))
                 seq &+= 1
