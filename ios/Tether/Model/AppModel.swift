@@ -105,7 +105,7 @@ final class AppModel {
         if weakSignal { if s > -82 { weakSignal = false } } else if s < -88 { weakSignal = true }
         if weakSignal != wasWeak { AwayAlert.shared.weak(weakSignal) }
     }
-    private(set) var data: Snapshot
+    private(set) var data: Snapshot { didSet { derivedCache = nil } }
     var status: StatusBody? { data.lastStatus }
     private var hasLiveStatus = false
     var liveStatus: StatusBody? { hasLiveStatus || Self.demoLinked ? status : nil }
@@ -185,6 +185,8 @@ final class AppModel {
         link.delegate = LinkBridge.shared
         link.log = { msg in NSLog("[link] %@", msg); LinkJournal.shared.add(msg) }
         link.onSignal = { v in DispatchQueue.main.async { MainActor.assumeIsolatedCompat { AppModel.shared.signalRead(v) } } }
+        // REGISTER: on the link's queue: iOS keeps the app awake until the text is here and its notification is up.
+        link.onWoken = { WakeGrace.shared.hold() }
         rebuildIndex()
         registerExtensions()
         #if DEBUG
@@ -237,15 +239,49 @@ final class AppModel {
 
     // MARK: derived data
 
-    var conversations: [Conversation] {
+    /// REGISTER: what the screens derive from all the texts, worked out once per change. Every look at `conversations`,
+    /// `messages(thread:)` or a badge used to group and sort every text again, many times per screen and per typed letter
+    /// (typing a text and opening the app lagged, 1.6.0).
+    struct Derived {
+        var conversations: [Conversation] = []
+        /// Each conversation's texts, oldest first.
         var byThread: [Int64: [Sms]] = [:]
-        for m in data.sms { byThread[m.thread, default: []].append(m) }
-        return byThread.compactMap { thread, msgs in
-            guard let last = msgs.max(by: { $0.date < $1.date }) else { return nil }
+        var reacted: [Int64: ReactedThread] = [:]
+    }
+    @PerceptionIgnored private var derivedCache: Derived?
+
+    private var derived: Derived {
+        // Read on every look, cached or not: a screen follows exactly what the result is made of.
+        _ = data.sms.count; _ = nameIndex.count; _ = spamFilterOn
+        if let d = derivedCache { return d }
+        var d = Derived()
+        d.byThread = Dictionary(grouping: data.sms, by: \.thread).mapValues { $0.sorted { ($0.date, $0.id) < ($1.date, $1.id) } }
+        d.conversations = d.byThread.compactMap { thread, msgs in
+            guard let last = msgs.last else { return nil }
             let seen = data.readUpTo[thread] ?? 0
-            let unread = msgs.filter { $0.incoming && !$0.read && $0.id > seen }.count
+            let unread = msgs.reduce(0) { $0 + ($1.incoming && !$1.read && $1.id > seen ? 1 : 0) }
             return Conversation(thread: thread, address: last.addr, last: last, unread: unread, spam: isSpam(address: last.addr, messages: msgs))
         }.sorted { $0.last.date > $1.last.date }
+        derivedCache = d
+        return d
+    }
+
+    var conversations: [Conversation] { derived.conversations }
+
+    /// A conversation with its reactions folded in, kept until a text changes.
+    func reacted(thread: Int64) -> ReactedThread {
+        if let r = derived.reacted[thread] { return r }
+        let r = ReactedThread(messages(thread: thread))
+        derivedCache?.reacted[thread] = r
+        return r
+    }
+
+    /// The Android phone's status changes no text: what is derived from them stays.
+    private func setStatus(_ st: StatusBody?) {
+        guard st != data.lastStatus else { return }
+        let keep = derivedCache
+        data.lastStatus = st   // empties the cache
+        derivedCache = keep
     }
 
     /// Without Spam: an advert neither counts nor shows a badge.
@@ -255,6 +291,7 @@ final class AppModel {
     @PerceptionIgnored var spamVerdicts: [Int64: SpamFilter.Verdict] = [:]
     var spamFilterOn: Bool = UserDefaults.standard.object(forKey: "register.spam.filter") as? Bool ?? true {
         didSet {
+            derivedCache = nil
             UserDefaults.standard.set(spamFilterOn, forKey: AppModel.spamKey)
             Notifications.shared.updateBadge(unreadTotal + missedCount)
         }
@@ -268,7 +305,7 @@ final class AppModel {
     var recordingSince: Date?
 
     func messages(thread: Int64) -> [Sms] {
-        data.sms.filter { $0.thread == thread }.sorted { ($0.date, $0.id) < ($1.date, $1.id) }
+        derived.byThread[thread] ?? []
     }
 
     func thread(for address: String) -> Int64? {
@@ -496,6 +533,7 @@ final class AppModel {
             }
         }
         nameIndex = n
+        derivedCache = nil   // a contact is never spam
         photoIndex = p
     }
 
@@ -835,7 +873,7 @@ final class AppModel {
         guard linkState.isConnected, var st = data.lastStatus, st.helper.micMute != nil else { return }
         send(MsgType.audioSet, AudioSet(micMute: on))
         st.helper.micMute = on
-        data.lastStatus = st
+        setStatus(st)
     }
 
     /// The Android phone's "its own microphone during bridged calls" ("auto", "mute", "open"; Android builds that report
@@ -845,7 +883,7 @@ final class AppModel {
         send(MsgType.audioSet, AudioSet(mic: mic))
         st.helper.mic = mic
         st.helper.micMute = mic == "mute"
-        data.lastStatus = st
+        setStatus(st)
     }
 
     func runSelftest() {
@@ -908,7 +946,7 @@ final class AppModel {
             switch h.t {
             case MsgType.status:
                 // Kept in memory; saved with the next real change (a full snapshot write per status was wasted).
-                data.lastStatus = try Control.body(StatusBody.self, from: payload)
+                setStatus(try Control.body(StatusBody.self, from: payload))
                 hasLiveStatus = true
                 extensions.peerCaps(data.lastStatus?.caps)   // absent (older Android builds): no extensions
                 if let st = data.lastStatus { BatteryAlert.shared.update(level: st.battery, charging: st.charging) }
@@ -1084,7 +1122,7 @@ final class AppModel {
                 if let e = f.err { phoneToolError = e }
             case MsgType.ringerResult:
                 let r = try Control.body(RingerResult.self, from: payload)
-                if let m = r.mode, var st = data.lastStatus { st.ringer = m; data.lastStatus = st }
+                if let m = r.mode, var st = data.lastStatus { st.ringer = m; setStatus(st) }
                 if let e = r.err { phoneToolError = e }
             case MsgType.selftestResult:
                 selftest = try Control.body(SelftestResult.self, from: payload)
@@ -1175,7 +1213,12 @@ final class AppModel {
         if notify {
             // Only texts that are still unread and recent: a reconnect must not replay old or already-read ones.
             let recent = Int64(Date().addingTimeInterval(-6 * 3600).timeIntervalSince1970 * 1000)
-            for m in freshSms where m.incoming && !m.read && m.date > recent && !(appActive && openThread == m.thread) && !isMuted(m.thread) && !isBlocked(m.addr) && !isSpam(thread: m.thread) {
+            for m in freshSms where m.incoming && !m.read && m.date > recent {
+                // For the problem report: why a new text came without a notification (never whose text or what it says).
+                let quiet: String? = appActive && openThread == m.thread ? "its conversation is open" : isMuted(m.thread) ? "muted conversation"
+                    : isBlocked(m.addr) ? "blocked number" : isSpam(thread: m.thread) ? "Spam" : nil
+                AppEvents.shared.add("new text: " + (quiet.map { "no notification (\($0))" } ?? "notification") + (appActive ? "" : ", app in the background"))
+                if quiet != nil { continue }
                 Notifications.shared.showSms(m, from: displayName(m.addr), photo: photo(for: m.addr), sim: simName(m.sub))
             }
             Notifications.shared.updateBadge(unreadTotal + missedCount)

@@ -25,7 +25,7 @@ struct TextSimSection: View {
             } header: {
                 Text("Messages")
             } footer: {
-                Text("A new message starts on this SIM. A conversation starts on the SIM its other side last wrote to, so a reply goes out on the SIM the text came in on, or on the SIM you chose in that conversation. Phone's default: the Android phone's default for texts.")
+                JustifiedText("A new message goes out on this SIM, a reply on the SIM the text came in on. You can change it in each conversation. Phone's default: Android's SIM for texts.")
             }
         }
     }

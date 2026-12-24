@@ -77,13 +77,15 @@ extension View {
 /// linked; without a link the middle is missing.
 struct BridgeView: View {
     var linked = true
+    /// Off while its screen is not the one on view.
+    var moving = true
     var color = Look.mint
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
         HStack(spacing: 16) {
             phone
-            TimelineView(.animation(minimumInterval: 0.16, paused: !linked || still)) { ctx in
+            TimelineView(.animation(minimumInterval: 0.16, paused: !linked || !moving || still)) { ctx in
                 dots(walker: linked && !still ? Int(ctx.date.timeIntervalSinceReferenceDate / 0.16) % 14 : -1)
             }
             phone

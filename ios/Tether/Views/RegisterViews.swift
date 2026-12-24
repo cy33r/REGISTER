@@ -82,7 +82,7 @@ struct SpamView: View {
                         }
                 }
             } footer: {
-                if !list.isEmpty { Text("These texts come without a sound and are never deleted. Swipe one to move it back to Messages.") }
+                if !list.isEmpty { JustifiedText("These texts come without a sound and are never deleted. Swipe one to move it back to Messages.") }
             }
         }
         .listStyle(.insetGrouped)
@@ -171,7 +171,7 @@ struct RecordingsView: View {
                     }
                 }
             } footer: {
-                if !items.isEmpty { Text("Recordings stay on this iPhone only. Deleting REGISTER deletes them too.") }
+                if !items.isEmpty { JustifiedText("Recordings stay on this iPhone only. Deleting REGISTER deletes them too.") }
             }
         }
         .lookList()
@@ -187,6 +187,7 @@ struct RecordingsView: View {
 /// Link's first card: everything works, or what to do about what does not, in plain words.
 struct HealthSection: View {
     @Environment(\.appModel) private var model
+    @Environment(\.router) private var router
     @State private var notificationsOff = false
 
     private struct Problem: Identifiable { let icon: String; let text: LocalizedStringKey; var settings = false; var id: String { icon } }
@@ -217,7 +218,7 @@ struct HealthSection: View {
             let up = model.linkState.isConnected
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    BridgeView(linked: up)
+                    BridgeView(linked: up, moving: router.tab == .link)
                     HStack {
                         Text("iPhone")
                         Spacer()

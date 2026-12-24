@@ -21,7 +21,11 @@ public enum SpamFilter {
         for p in [" کد تخفیف ", " کد هدیه ", " رمز ارز ", " رمز ارزها ", " discount code ", " promo code ", " coupon code "] {
             words = words.replacingOccurrences(of: p, with: " تخفیف ")
         }
-        func has(_ list: [String]) -> Int { list.filter { words.contains(" " + $0 + " ") }.count }
+        // Every run of one to four words, once: looking each listed word up in the whole text was slow over a phone's texts.
+        let tokens = words.split(separator: " ")
+        var runs = Set<String>()
+        for i in tokens.indices { for n in 1...4 where i + n <= tokens.count { runs.insert(tokens[i..<(i + n)].joined(separator: " ")) } }
+        func has(_ list: [String]) -> Int { list.reduce(0) { $0 + (runs.contains($1) ? 1 : 0) } }
 
         if has(keptWords) > 0 || matches(#"(مانده|موجودی)\s*[:=]?\s*[-+]?\d"#, text) { return .kept }
         let promos = has(promoWords)
@@ -71,7 +75,14 @@ public enum SpamFilter {
         return t
     }
 
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var compiled: [String: NSRegularExpression] = [:]
+
     private static func matches(_ pattern: String, _ s: String) -> Bool {
-        s.range(of: pattern, options: .regularExpression) != nil
+        lock.lock()
+        let re = compiled[pattern] ?? (try? NSRegularExpression(pattern: pattern))
+        compiled[pattern] = re
+        lock.unlock()
+        return re?.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) != nil
     }
 }

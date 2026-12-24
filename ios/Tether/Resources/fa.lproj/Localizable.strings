@@ -463,12 +463,12 @@
 "SIM for calls" = "سیم‌کارت تماس‌ها";
 "Phone's default" = "پیش‌فرض گوشی";
 "Ask every time" = "هر بار بپرس";
-"Calls from Contacts, Favourites, Messages, links and Shortcuts go out on this SIM. The Keypad starts on it, and Recents calls back on the SIM the call used. Phone's default: the SIM chosen in your conversation with that number, else the Android phone's default for calls." = "تماس‌هایی که از مخاطبین، علاقه‌مندی‌ها، پیام‌ها، پیوندها و میان‌برهای Shortcuts گرفته می‌شوند با این سیم‌کارت برقرار می‌شوند. صفحه‌کلید هم با همین سیم‌کارت باز می‌شود و تماس دوباره از «اخیر» با همان سیم‌کارتی گرفته می‌شود که آن تماس با آن بوده است. «پیش‌فرض گوشی» یعنی سیم‌کارتی که در گفتگو با آن شماره انتخاب کرده‌اید، و اگر نکرده‌اید سیم‌کارت پیش‌فرض تماس در گوشی اندروید.";
+"Calls from Contacts, Messages and the Keypad go out on this SIM; Recents calls back on the SIM the call used. Phone's default: the SIM you chose for that person, else Android's." = "تماس از مخاطبین، پیام‌ها و صفحه‌کلید با این سیم‌کارت گرفته می‌شود و «اخیر» با همان سیم‌کارت قبلی تماس می‌گیرد. «پیش‌فرض گوشی» یعنی سیم‌کارتی که برای آن شخص انتخاب کرده‌اید، وگرنه پیش‌فرض اندروید.";
 "Choose the SIM for this call." = "سیم‌کارت این تماس را انتخاب کنید.";
 
 /* Link › Messages › SIM for texts */
 "SIM for texts" = "سیم‌کارت پیامک‌ها";
-"A new message starts on this SIM. A conversation starts on the SIM its other side last wrote to, so a reply goes out on the SIM the text came in on, or on the SIM you chose in that conversation. Phone's default: the Android phone's default for texts." = "پیام جدید با این سیم‌کارت شروع می‌شود. هر گفتگو با همان سیم‌کارتی شروع می‌شود که طرف مقابل آخرین بار به آن پیام داده است؛ یعنی پاسخ با همان سیم‌کارتی می‌رود که پیام با آن رسیده، یا با سیم‌کارتی که خودتان در همان گفتگو انتخاب کرده‌اید. «پیش‌فرض گوشی» یعنی سیم‌کارت پیش‌فرض پیامک در گوشی اندروید.";
+"A new message goes out on this SIM, a reply on the SIM the text came in on. You can change it in each conversation. Phone's default: Android's SIM for texts." = "پیام جدید با این سیم‌کارت می‌رود و پاسخ با همان سیم‌کارتی که پیام به آن رسیده است. در هر گفتگو می‌توانید عوضش کنید. «پیش‌فرض گوشی» یعنی سیم‌کارت پیش‌فرض پیامک در اندروید.";
 
 /* REGISTER 1.5.0 */
 "Record" = "ضبط";

@@ -14,18 +14,16 @@ extension AppModel {
     }
 
     /// Whether a conversation goes to Spam. The owner's own choice wins; never a contact, nobody the owner wrote to, and
-    /// no one who ever sent a code, a bank's text, a parcel's… (its newest 40 texts count).
+    /// no one who ever sent a code, a bank's text, a parcel's… (its newest 40 texts count). `messages`: oldest first.
     func isSpam(address: String, messages: [Sms]) -> Bool {
         if let marked = data.spamMarks?[spamMark(address)] { return marked }
         guard spamFilterOn, name(for: address) == nil, !messages.contains(where: { !$0.incoming }) else { return false }
-        guard let first = messages.max(by: { $0.date < $1.date }), verdict(first) == .advert else { return false }
-        return !messages.sorted { $0.date > $1.date }.prefix(40).contains { verdict($0) == .kept }
+        guard let newest = messages.last, verdict(newest) == .advert else { return false }
+        return !messages.suffix(40).contains { verdict($0) == .kept }
     }
 
     func isSpam(thread: Int64) -> Bool {
-        let m = data.sms.filter { $0.thread == thread }
-        guard let a = m.last?.addr else { return false }
-        return isSpam(address: a, messages: m)
+        conversations.first { $0.thread == thread }?.spam ?? false
     }
 
     private func verdict(_ m: Sms) -> SpamFilter.Verdict {
@@ -101,10 +99,47 @@ extension AppModel {
     /// The newest one-time code of the last 5 minutes that is still unread, for the card on top of Messages.
     var freshCode: (code: String, from: String)? {
         let since = Int64((Date().timeIntervalSince1970 - 300) * 1000)
-        let recent = data.sms.filter { $0.incoming && $0.date > since && !$0.read && $0.id > (data.readUpTo[$0.thread] ?? 0) && !isBlocked($0.addr) }
+        let recent = conversations.filter { $0.unread > 0 && $0.last.date > since }.flatMap { messages(thread: $0.thread).suffix(20) }
+            .filter { $0.incoming && $0.date > since && !$0.read && $0.id > (data.readUpTo[$0.thread] ?? 0) && !isBlocked($0.addr) }
         for m in recent.sorted(by: { $0.date > $1.date }) {
             if let code = OneTimeCode.extract(from: m.body) { return (code, displayName(m.addr)) }
         }
         return nil
+    }
+}
+
+/// REGISTER: iOS lets an app woken over Bluetooth sleep again as soon as the wake is handled, often before the text that
+/// came with it reached the main thread: it was shown only when the app was opened (2026-12-24, 9 minutes late). This
+/// asks iOS for a few seconds more. Any thread.
+final class WakeGrace: @unchecked Sendable {
+    static let shared = WakeGrace()
+    /// A session that does not answer is replaced after 4 s, then the texts are synced.
+    static let seconds: Double = 12
+    private let cond = NSCondition()
+    private var until = Date.distantPast
+    private var held = false
+    private var ended = false
+
+    func hold() {
+        cond.lock(); defer { cond.unlock() }
+        until = Date().addingTimeInterval(Self.seconds)
+        if held { return }
+        held = true; ended = false
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "New text from the Android phone") { expired in
+            self.cond.lock(); defer { self.cond.unlock() }
+            // iOS calls once more, with `expired`, when the time is up (or only so, when it gives none).
+            if expired { self.ended = true; self.held = false; self.cond.broadcast(); return }
+            while !self.ended && Date() < self.until { _ = self.cond.wait(until: self.until) }
+            self.held = false
+        }
+    }
+}
+
+extension SimInfo {
+    /// The SIM's own name and its carrier, once when they are the same ("IR-MCI", not "IR-MCI · IR-MCI").
+    var title: String {
+        let n = name.trimmingCharacters(in: .whitespaces).uppercased(), c = carrier.trimmingCharacters(in: .whitespaces).uppercased()
+        if n.isEmpty { return c.isEmpty ? "SIM \(slot + 1)" : c }
+        return c.isEmpty || c == n ? n : "\(n) · \(c)"
     }
 }

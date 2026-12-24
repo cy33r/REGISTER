@@ -44,6 +44,8 @@ public final class TetherLink: NSObject {
     public var log: (String) -> Void = { print("[link] \($0)") }
     /// REGISTER: the connection's signal strength (RSSI, dBm), read every 4 s while a session is up (on `queue`).
     public var onSignal: ((Int) -> Void)?
+    /// REGISTER: the Android phone woke this app or connected to it (link queue): the app asks iOS for time to finish.
+    public var onWoken: (() -> Void)?
     private var signalTimer: DispatchSourceTimer?
     /// REGISTER: the last signal read, for the disconnect line of the link log (was it distance, or something else?).
     private var lastRSSI: Int?
@@ -585,6 +587,7 @@ public final class TetherLink: NSObject {
      * that the channel closed (2026-11-25: 21 minutes without a session until the app was opened).
      */
     private func wokenByPhone() {
+        onWoken?()
         let now = Date()
         switch WakeCheck.onWake(hasSession: session != nil, settingUp: settingUp) {
         case .answer:
@@ -673,6 +676,7 @@ extension TetherLink: CBCentralManagerDelegate {
     }
 
     public func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+        onWoken?()
         connectWatchdog?.cancel(); connectWatchdog = nil
         connectedThisAttempt = true
         central.stopScan()   // REGISTER: the scan started with the reconnect is not needed any more
