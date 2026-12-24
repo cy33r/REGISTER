@@ -1,0 +1,46 @@
+# REGISTER: GitHub is short of Macs (since November 2026): a Mac job no machine takes within about 15 minutes is
+# cancelled. This puts such a run back in the queue, and only such a run: a build or test that failed is left alone.
+# At most MAX_ATTEMPTS tries a run, one at a time, and never for a run a newer one has replaced.
+name: Wait for a Mac
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      WORKFLOW: ${{ github.event.workflow_run.workflow_id }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      MAX_ATTEMPTS: "24"
+    steps:
+      - name: Queue again if only a Mac was missing
+        run: |
+          set -euo pipefail
+          say() { echo "$1" | tee -a "$GITHUB_STEP_SUMMARY"; }
+          newest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$newest" != "$RUN" ]; then say "A newer run replaced this one: nothing to do."; exit 0; fi
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs')
+          # A job that ran and failed is a real error: a retry would only hide it.
+          if [ "$(jq '[.[] | select(.conclusion == "failure")] | length' <<<"$jobs")" != 0 ]; then say "A job failed for real: not retried."; exit 0; fi
+          starved=no
+          for id in $(jq -r '.[] | select(.conclusion == "cancelled" and (.steps | length) == 0) | .id' <<<"$jobs"); do
+            if gh api "repos/$REPO/check-runs/$id/annotations" --jq '.[].message' | grep -q "not acquired by Runner"; then starved=yes; fi
+          done
+          if [ "$starved" = no ]; then say "Not a missing Mac: not retried."; exit 0; fi
+          if [ "$ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then say "No Mac in $ATTEMPT tries: giving up. Run it again by hand later."; exit 0; fi
+          gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs" > /dev/null
+          say "No Mac was free (try $ATTEMPT of $MAX_ATTEMPTS): queued again."
