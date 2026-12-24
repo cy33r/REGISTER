@@ -129,8 +129,8 @@ struct RecentsView: View {
                     Button { message(e.num) } label: { Label("Message", systemImage: "message") }
                     Button { UIPasteboard.general.string = e.num } label: { Label("Copy", systemImage: "doc.on.doc") }
                     Menu {
-                        ForEach(CallReminder.choices, id: \.minutes) { c in
-                            Button(String(localized: c.title)) {
+                        ForEach(CallReminder.choices) { c in
+                            Button(c.title) {
                                 CallReminder.set(number: e.num, name: e.name ?? model.displayName(e.num), minutes: c.minutes)
                                 model.flash(String(localized: "Reminder set"))
                             }

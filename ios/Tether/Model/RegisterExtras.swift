@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import TetherCore
 import UIKit
 import UserNotifications
@@ -49,8 +50,14 @@ extension AppModel {
 
 /// REGISTER: "remind me to call back": a notification on this iPhone that opens the call question.
 enum CallReminder {
-    static let choices: [(minutes: Int, title: String.LocalizationValue)] = [
-        (30, "In 30 minutes"), (60, "In 1 hour"), (180, "In 3 hours"), (24 * 60, "Tomorrow at this time"),
+    struct Choice: Identifiable {
+        let minutes: Int
+        let title: LocalizedStringKey
+        var id: Int { minutes }
+    }
+    static let choices = [
+        Choice(minutes: 30, title: "In 30 minutes"), Choice(minutes: 60, title: "In 1 hour"),
+        Choice(minutes: 180, title: "In 3 hours"), Choice(minutes: 24 * 60, title: "Tomorrow at this time"),
     ]
 
     static func set(number: String, name: String, minutes: Int) {
