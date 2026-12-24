@@ -76,8 +76,10 @@ class DialerScreenTest {
     @Test fun twoSimsHaveACallButtonEachOnItsOwnSim() {
         PhoneFixture.twoSims()
         val a = open()
-        val b = s(R.string.dial_on_sim, "Line B")
-        assertTrue(texts(a).toString(), has(a, s(R.string.dial_on_sim, "Line A")) && has(a, b))
+        // REGISTER: only the SIM's name on the button ("CALL · IR-…" did not fit); TalkBack still hears "call".
+        val b = "LINE B"
+        assertTrue(texts(a).toString(), has(a, "LINE A") && has(a, b))
+        Screens.byDesc(a, s(R.string.dial_on_sim, b))
         type(a, "+10000000002")
         tap(a, b)
         @Suppress("DEPRECATION")
