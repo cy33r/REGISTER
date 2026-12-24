@@ -109,7 +109,7 @@
 "Mobile data" = "MOBILE DATA";
 "Wi-Fi hotspot" = "WI-FI HOTSPOT";
 "Bluetooth tethering" = "BLUETOOTH TETHERING";
-"Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth." = "TURN ON THE HOTSPOT AND JOIN IT IN SETTINGS › WI-FI TO USE THE ANDROID PHONE'S INTERNET. BLUETOOTH TETHERING IS SLOWER.";
+"Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth." = "TURN ON THE HOTSPOT AND JOIN IT IN SETTINGS › WI-FI TO USE THE ANDROID PHONE'S INTERNET. BLUETOOTH TETHERING IS SLOWER AND NEEDS ONE MORE STEP: AFTER TURNING IT ON, TAP THE ANDROID PHONE IN SETTINGS › BLUETOOTH ON THIS IPHONE (CONFIRM PAIRING ON BOTH PHONES THE FIRST TIME).";
 "The Android phone did not answer." = "THE ANDROID PHONE DID NOT ANSWER.";
 "Renewal" = "RENEWAL";
 "App expires" = "APP EXPIRES";
@@ -171,7 +171,7 @@
 "Search name or number" = "SEARCH NAME OR NUMBER";
 "Airplane mode" = "AIRPLANE MODE";
 "Network · %@" = "NETWORK · %@";
-"Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth. Airplane mode keeps Bluetooth on so this link stays up; if the link is not back within 90 seconds it switches itself off. The hotspot and Bluetooth tethering come back on after it." = "TURN ON THE HOTSPOT AND JOIN IT IN SETTINGS › WI-FI TO USE THE ANDROID PHONE'S INTERNET. BLUETOOTH TETHERING IS SLOWER. AIRPLANE MODE KEEPS THIS LINK ON.";
+"Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth. Airplane mode keeps Bluetooth on so this link stays up; if the link is not back within 90 seconds it switches itself off. The hotspot and Bluetooth tethering come back on after it." = "TURN ON THE HOTSPOT AND JOIN IT IN SETTINGS › WI-FI TO USE THE ANDROID PHONE'S INTERNET. BLUETOOTH TETHERING IS SLOWER AND NEEDS ONE MORE STEP: AFTER TURNING IT ON, TAP THE ANDROID PHONE IN SETTINGS › BLUETOOTH ON THIS IPHONE (CONFIRM PAIRING ON BOTH PHONES THE FIRST TIME). AIRPLANE MODE KEEPS THIS LINK ON.";
 "On the Android phone, open Tether and tap Pair iPhone, then scan the code with the Camera or here (or paste it). Calls, messages, contacts and call history stay between your devices; there is no server." = "ON THE ANDROID PHONE, OPEN REGISTER, TAP PAIR IPHONE AND SCAN THE CODE. EVERYTHING STAYS BETWEEN YOUR TWO PHONES.";
 "Refresh the app before this date in the tool you installed it with (SideStore, AltStore or Sideloadly). A free Apple account's signature lasts 7 days." = "REFRESH THE APP BEFORE THIS DATE IN THE TOOL YOU INSTALLED IT WITH.";
 "Move here" = "MOVE HERE";

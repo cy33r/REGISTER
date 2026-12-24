@@ -111,7 +111,7 @@
 "Mobile data" = "داده‌ی همراه";
 "Wi-Fi hotspot" = "هات‌اسپات وای‌فای";
 "Bluetooth tethering" = "اشتراک اینترنت با بلوتوث";
-"Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth." = "برای اینترنت اندروید، هات‌اسپات را روشن کنید و در تنظیمات › WI-FI به آن وصل شوید. اشتراک با بلوتوث کندتر است.";
+"Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth." = "برای اینترنت اندروید، هات‌اسپات را روشن کنید و در تنظیمات › WI-FI به آن وصل شوید. اشتراک با بلوتوث کندتر است و یک قدم دیگر هم دارد: بعد از روشن کردنش، در تنظیمات › بلوتوث آیفون روی نام گوشی اندروید بزنید (بار اول جفت شدن را روی هر دو گوشی تأیید کنید).";
 "The Android phone did not answer." = "گوشی اندرویدی پاسخی نداد.";
 "Renewal" = "تمدید";
 "App expires" = "انقضای برنامه";
@@ -179,7 +179,7 @@
 "Search name or number" = "جستجوی نام یا شماره";
 "Airplane mode" = "حالت هواپیما";
 "Network · %@" = "شبکه · %@";
-"Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth. Airplane mode keeps Bluetooth on so this link stays up; if the link is not back within 90 seconds it switches itself off. The hotspot and Bluetooth tethering come back on after it." = "برای اینترنت اندروید، هات‌اسپات را روشن کنید و در تنظیمات › WI-FI به آن وصل شوید. اشتراک با بلوتوث کندتر است. حالت هواپیما این اتصال را قطع نمی‌کند.";
+"Turn on the hotspot and join it in Settings › Wi-Fi to use the Android phone's internet here. Bluetooth tethering is slower: after switching it on, tap the Android phone in Settings › Bluetooth. Airplane mode keeps Bluetooth on so this link stays up; if the link is not back within 90 seconds it switches itself off. The hotspot and Bluetooth tethering come back on after it." = "برای اینترنت اندروید، هات‌اسپات را روشن کنید و در تنظیمات › WI-FI به آن وصل شوید. اشتراک با بلوتوث کندتر است و یک قدم دیگر هم دارد: بعد از روشن کردنش، در تنظیمات › بلوتوث آیفون روی نام گوشی اندروید بزنید (بار اول جفت شدن را روی هر دو گوشی تأیید کنید). حالت هواپیما این اتصال را قطع نمی‌کند.";
 "On the Android phone, open Tether and tap Pair iPhone, then scan the code with the Camera or here (or paste it). Calls, messages, contacts and call history stay between your devices; there is no server." = "در اندروید REGISTER را باز کنید، «جفت کردن آیفون» را بزنید و کد را اسکن کنید.";
 "Refresh the app before this date in the tool you installed it with (SideStore, AltStore or Sideloadly). A free Apple account's signature lasts 7 days." = "قبل از این تاریخ، برنامه را با همان ابزاری که نصبش کردید دوباره امضا کنید.";
 "Move here" = "انتقال به اینجا";

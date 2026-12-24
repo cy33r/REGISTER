@@ -493,6 +493,11 @@ class Hub(private val app: TetherApp) : ConnectionListener {
                 if (what == "airplane") airplaneFailSafe(on)
                 share.refresh()
                 if (what != null) Log.i(TAG, "net.set $what=$on -> $state")
+                // REGISTER: for a report about Bluetooth tethering without internet: did it switch on, and are the two
+                // phones paired over classic Bluetooth at all (the iPhone gets the internet only through that)?
+                if (what == "bt") LinkLog.add("Bluetooth tethering ${if (on) "on" else "off"} asked: now ${state?.opt("bt")}" +
+                    (state?.optString("err")?.ifEmpty { null }?.let { ", error $it" } ?: err?.let { ", error $it" } ?: "") +
+                    ", phones or computers paired in Bluetooth settings: ${pairedPhones()}")
                 val body = (state ?: JSONObject().put("err", err ?: "helper did not answer")).put("share", share.sharing).put("proxy", share.json())
                 c.send(Message(T.NET_STATE, body, re = m.id))
                 // Sharing changes show on the other client's switch at once.
@@ -832,6 +837,14 @@ class Hub(private val app: TetherApp) : ConnectionListener {
         }
         LinkLog.add("sms seen on this phone (the SMS app's notification went away): ${picked.size} text(s), the iPhone marks them read")
     }
+
+    /** How many phones / computers are paired in Android's Bluetooth settings (no names); -1 when it cannot be read. */
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun pairedPhones(): Int = runCatching {
+        val major = android.bluetooth.BluetoothClass.Device.Major.PHONE to android.bluetooth.BluetoothClass.Device.Major.COMPUTER
+        app.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter.bondedDevices
+            .count { d -> d.bluetoothClass?.majorDeviceClass.let { it == major.first || it == major.second } }
+    }.getOrDefault(-1)
 
     private fun clearSmsNotices(numbers: List<String>) {
         if (numbers.isEmpty()) return

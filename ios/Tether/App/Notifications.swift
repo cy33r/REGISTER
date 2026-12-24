@@ -22,6 +22,16 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         return (v as? Bool) ?? ((v as? String)?.uppercased() == "YES")
     }()
 
+    /// The "Calls paused: the app was closed" notice (AppDelegate.applicationWillTerminate).
+    static let appClosedId = "app-closed"
+
+    /// REGISTER: the app runs, so that notice is no longer true. Nothing ever removed it: it stayed on the screen
+    /// however often the app was closed and opened again (2026-12-24).
+    func clearAppClosed() {
+        center.removePendingNotificationRequests(withIdentifiers: [Self.appClosedId])
+        center.removeDeliveredNotifications(withIdentifiers: [Self.appClosedId])
+    }
+
     func setUp() {
         center.delegate = self
         let reply = UNTextInputNotificationAction(identifier: Self.replyAction, title: String(localized: "Reply"),

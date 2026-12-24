@@ -151,7 +151,7 @@ final class AppModel {
     var syncing = false
     var openThread: Int64?
     /// Scene is in the foreground (an open thread in a backgrounded app must still notify).
-    var appActive = true { didSet { if appActive != oldValue { AppEvents.shared.add(appActive ? "app active" : "app inactive") }; if appActive && !oldValue { link.appBecameActive(); sweepSmsNotifications("app active"); if linkState.isConnected { AwayAlert.shared.linkUpOnOpen() } } } }
+    var appActive = true { didSet { if appActive != oldValue { AppEvents.shared.add(appActive ? "app active" : "app inactive") }; if appActive && !oldValue { Notifications.shared.clearAppClosed(); link.appBecameActive(); sweepSmsNotifications("app active"); if linkState.isConnected { AwayAlert.shared.linkUpOnOpen() } } } }
     #if DEBUG
     /// Calls the -TetherAutoHangup debug option already scheduled to end.
     @PerceptionIgnored var autoHangupArmed = Set<String>()
