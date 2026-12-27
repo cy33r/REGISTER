@@ -41,6 +41,42 @@ final class RegisterExtrasTests: XCTestCase {
         XCTAssertNil(PastedNumber.find(in: "ساعت 10"))
     }
 
+    func testTheTypedNumberIsEditedAtTheCursor() {
+        var t = DialText("0912 345 6789")
+        XCTAssertEqual(t.text, "09123456789")
+        t.select(4, 4); t.insert("۷")
+        XCTAssertEqual(t.text, "091273456789"); XCTAssertEqual(t.start, 5)
+        t.deleteBack()
+        XCTAssertEqual(t.text, "09123456789"); XCTAssertEqual(t.start, 4)
+        t.select(0, 4); XCTAssertEqual(t.selected, "0912")
+        t.insert("+98935"); XCTAssertEqual(t.text, "+989353456789")
+        t.select(0, 0); t.deleteBack(); XCTAssertEqual(t.text, "+989353456789")
+        t.select(2, 99); t.deleteBack(); XCTAssertEqual(t.text, "+9")
+    }
+
+    func testTheCursorFollowsTheGroupedNumber() {
+        let shown = DialText.shown("09123456789", formatted: "0912 345 6789")
+        XCTAssertEqual(shown, "0912 345 6789")
+        XCTAssertEqual(DialText.plainOffset(in: shown, at: 5), 4)
+        XCTAssertEqual(DialText.shownOffset(in: shown, of: 4), 4)
+        XCTAssertEqual(DialText.shownOffset(in: shown, of: 5), 6)
+        XCTAssertEqual(DialText.shownOffset(in: shown, of: 11), 13)
+        for n in 0...11 { XCTAssertEqual(DialText.plainOffset(in: shown, at: DialText.shownOffset(in: shown, of: n)), n) }
+        XCTAssertEqual(DialText.shown("00989123", formatted: "+98 9123"), "00989123")
+    }
+
+    func testContactsThatFitTheTypedNumber() {
+        let list = [("A", "0912 345 6789"), ("B", "+98 935 000 1234"), ("C", "02112345678")].enumerated()
+            .map { DialMatches.Entry(id: $0.offset, name: $0.element.0, number: $0.element.1) }
+        XCTAssertEqual(DialMatches.find("0912", in: list).map(\.name), ["A"])
+        XCTAssertEqual(DialMatches.find("+9893", in: list).map(\.name), ["B"])
+        XCTAssertEqual(DialMatches.find("0935", in: list).map(\.name), ["B"])
+        XCTAssertEqual(DialMatches.find("234", in: list).map(\.name), ["A", "B", "C"])
+        XCTAssertEqual(DialMatches.find("0", in: list).count, 0)
+        XCTAssertEqual(DialMatches.find("*100#", in: list).count, 0)
+        XCTAssertEqual(DialMatches.find("09123456789", in: list).count, 0, "complete: its name stands under it")
+    }
+
     func testEmergencyNumbers() {
         XCTAssertTrue(EmergencyNumber.matches("۱۱۰"))
         XCTAssertTrue(EmergencyNumber.matches("112"))

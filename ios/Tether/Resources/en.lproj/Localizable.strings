@@ -422,7 +422,7 @@
 "SIM for calls" = "SIM FOR CALLS";
 "Phone's default" = "PHONE'S DEFAULT";
 "Ask every time" = "ASK EVERY TIME";
-"Calls from Contacts, Messages and the Keypad go out on this SIM; Recents calls back on the SIM the call used. Phone's default: the SIM you chose for that person, else Android's." = "CALLS FROM CONTACTS, MESSAGES AND THE KEYPAD GO OUT ON THIS SIM; RECENTS CALLS BACK ON THE SIM THE CALL USED. PHONE'S DEFAULT: THE SIM YOU CHOSE FOR THAT PERSON, ELSE ANDROID'S.";
+"Calls from Contacts and Messages go out on this SIM; Recents calls back on the SIM the call used. The Keypad has a button for each SIM. Phone's default: the SIM you chose for that person, else Android's." = "CALLS FROM CONTACTS AND MESSAGES GO OUT ON THIS SIM; RECENTS CALLS BACK ON THE SIM THE CALL USED. THE KEYPAD HAS A BUTTON FOR EACH SIM. PHONE'S DEFAULT: THE SIM YOU CHOSE FOR THAT PERSON, ELSE ANDROID'S.";
 "Choose the SIM for this call." = "CHOOSE THE SIM FOR THIS CALL.";
 
 /* Link › Messages › SIM for texts */
@@ -487,3 +487,6 @@
 "Calls, texts and sound are ready." = "CALLS, TEXTS AND SOUND ARE READY.";
 "Login code · %@" = "LOGIN CODE · %@";
 "iPhone" = "iPhone";
+
+/* REGISTER 1.6.2 */
+"Number" = "NUMBER";

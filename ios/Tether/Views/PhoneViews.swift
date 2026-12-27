@@ -235,45 +235,48 @@ struct FilterChip: View {
 struct KeypadView: View {
     @Environment(\.appModel) private var model
     @Environment(\.router) private var router
-    @State private var number = ""
+    /// The number and the place in it where the next key goes.
+    @State private var typed = DialText()
     @State private var longPressedZero = false
-    @State private var sub: Int?
-    /// Something is on the clipboard (asking that shows no question; what it is is read only when Paste is tapped).
-    @State private var canPaste = false
 
     private let keys = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["*", "0", "#"]]
+    private var number: String { typed.text }
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 0)
-            Text(number.isEmpty ? " " : model.formatted(number))
-                .font(.system(size: 40, weight: .bold, design: .rounded)).foregroundStyle(Look.ink)
-                .lineLimit(1).minimumScaleFactor(0.5)
-                .environment(\.layoutDirection, .leftToRight)
-                .accessibilityIdentifier("keypad.number")
-            if let name = model.name(for: number), !number.isEmpty {
-                Text(name).font(.v(.subheadline)).foregroundStyle(.secondary)
-            } else if canPaste && number.isEmpty {
-                // iOS's own button: pastes at once, without the "Allow Paste" question.
-                PasteButton(payloadType: String.self) { strings in
-                    let found = strings.lazy.compactMap(PastedNumber.find(in:)).first
-                    DispatchQueue.main.async {
-                        if let found { number = found } else { model.flash(String(localized: "No phone number in the copied text")) }
-                    }
-                }
-                .buttonBorderShape(.capsule)
-                .labelStyle(.titleAndIcon)
-                .accessibilityIdentifier("keypad.paste")
+        let matches = DialMatches.find(number, in: model.dialIndex)
+        VStack(spacing: 12) {
+            // Contacts that fit what is typed, as many as the screen has room for.
+            ViewThatFits(in: .vertical) {
+                matchRows(Array(matches.prefix(3)))
+                matchRows(Array(matches.prefix(2)))
+                matchRows(Array(matches.prefix(1)))
+                Color.clear.frame(height: 0)
             }
-            SimPicker(sub: $sub)
-            Spacer(minLength: 0)
+            .frame(maxWidth: 440, maxHeight: .infinity, alignment: .bottom)
+            VStack(spacing: 2) {
+                HStack(spacing: 8) {
+                    NumberField(typed: $typed, format: model.formatted, pasted: paste)
+                        .frame(maxWidth: .infinity).frame(height: 56)
+                    // iOS's own button: pastes at once, without the "Allow Paste" question; grey while nothing is copied.
+                    PasteButton(payloadType: String.self) { strings in
+                        DispatchQueue.main.async { paste(strings.joined(separator: "\n"), replacing: true) }
+                    }
+                    .labelStyle(.iconOnly).buttonBorderShape(.roundedRectangle(radius: 16)).controlSize(.large).tint(Look.paste)
+                    .accessibilityIdentifier("keypad.paste")
+                }
+                .environment(\.layoutDirection, .leftToRight)
+                // Always there, so the number does not jump when a name appears.
+                Text(number.isEmpty ? " " : model.name(for: number) ?? " ")
+                    .font(.v(.subheadline)).foregroundStyle(Look.muted).lineLimit(1)
+            }
+            .frame(maxWidth: 440)
             VStack(spacing: 10) {
                 ForEach(keys, id: \.self) { line in
                     HStack(spacing: 10) {
                         ForEach(line, id: \.self) { k in
-                            Button { if k == "0" && longPressedZero { longPressedZero = false } else { longPressedZero = false; number.append(k) } } label: {
+                            Button { if k == "0" && longPressedZero { longPressedZero = false } else { longPressedZero = false; typed.insert(k) } } label: {
                                 KeyFace(key: k).foregroundStyle(Look.ink)
                                     .frame(maxWidth: .infinity).frame(height: 74)
                                     .background(Look.card, in: Look.round(28))
@@ -283,41 +286,46 @@ struct KeypadView: View {
                             .accessibilityLabel(Text(verbatim: k))
                             .accessibilityIdentifier("key.\(k)")
                             // Hold 0 for "+" (the tap that ends the hold must not add a 0 as well).
-                            .simultaneousGesture(LongPressGesture().onEnded { _ in if k == "0" { number.append("+"); longPressedZero = true } })
+                            .simultaneousGesture(LongPressGesture().onEnded { _ in if k == "0" { typed.insert("+"); longPressedZero = true } })
                         }
                     }
                 }
                 GeometryReader { geo in
                     let third = (geo.size.width - 20) / 3
                     HStack(spacing: 10) {
-                        // A carrier code (*100#, *140*1#…) is a USSD request, answered in the USSD sheet, not a call: dialed as a
-                        // call it ran on the Android phone's own screen and nothing came back here (owner, 2026-12-01).
-                        Button {
-                            if UssdCode.isValid(number) { model.startUssd(number, sub: sub) } else { model.dial(number, sub: sub) }
-                            // REGISTER: the number goes once it is dialed (the call screen or the code's sheet has it now).
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { number = ""; longPressedZero = false }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Image(systemName: "phone.fill").font(.system(size: 24))
-                                Text("Call").font(.v(.title3).weight(.bold))
+                        // One button per SIM: the call goes out with one tap, on a line that is plain to see.
+                        let sims = Array(model.sims.sorted { $0.slot < $1.slot }.prefix(2))
+                        if sims.count > 1 {
+                            ForEach(sims) { sim in
+                                callButton(width: third, sub: sim.sub) {
+                                    VStack(spacing: 4) {
+                                        Image(systemName: "phone.fill").font(.system(size: 22))
+                                        Text(verbatim: sim.shortTitle).font(.v(.footnote).weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                                    }
+                                    .padding(.horizontal, 6)
+                                }
+                                .accessibilityLabel(Text("Call") + Text(verbatim: " " + sim.shortTitle))
+                                .accessibilityIdentifier("keypad.call.\(sim.slot)")
                             }
-                            .foregroundStyle(.white)
-                            .frame(width: third * 2 + 10, height: 72).background(Look.bubble, in: Look.round(28))
+                        } else {
+                            callButton(width: third * 2 + 10, sub: model.keypadSim) {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "phone.fill").font(.system(size: 24))
+                                    Text("Call").font(.v(.title3).weight(.bold))
+                                }
+                            }
+                            .accessibilityIdentifier("keypad.call")
                         }
-                        .buttonStyle(.plain)
-                        .opacity(number.isEmpty || !model.linkState.isConnected ? 0.45 : 1)
-                        .disabled(number.isEmpty || !model.linkState.isConnected)
-                        .accessibilityIdentifier("keypad.call")
-                        Button { if !number.isEmpty { number.removeLast() } } label: {
+                        Button { typed.deleteBack() } label: {
                             Image(systemName: "delete.left").font(.system(size: 24, weight: .semibold)).foregroundStyle(Look.ink)
                                 .frame(width: third, height: 72).background(Look.fill, in: Look.round(28))
                                 .accessibilityLabel(Text("Delete"))
                         }
                         .buttonStyle(.plain)
                         // Held: clears the whole number, as in Tether Client and the Phone app (#101).
-                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in number = "" })
+                        .simultaneousGesture(LongPressGesture(minimumDuration: 0.6).onEnded { _ in typed = DialText() })
                         .accessibilityIdentifier("keypad.delete")
-                        .accessibilityAction(named: Text("Clear")) { number = "" }
+                        .accessibilityAction(named: Text("Clear")) { typed = DialText() }
                     }
                 }
                 .frame(height: 72)
@@ -328,25 +336,155 @@ struct KeypadView: View {
         .padding(.horizontal, 20).padding(.bottom, 14)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Look.bg.ignoresSafeArea())
+        .ignoresSafeArea(.keyboard)
         .onAppear {
-            if sub == nil { sub = model.keypadSim }
             #if DEBUG
             // -TetherDemoKeypad <digits>: a typed number, to check the as-you-type grouping.
             let args = ProcessInfo.processInfo.arguments
-            if number.isEmpty, let i = args.firstIndex(of: "-TetherDemoKeypad"), i + 1 < args.count { number = args[i + 1] }
+            if number.isEmpty, let i = args.firstIndex(of: "-TetherDemoKeypad"), i + 1 < args.count { typed = DialText(args[i + 1]) }
             #endif
             takeRouted()
         }
         .onChangeCompat(of: router.keypadNumber) { _ in takeRouted() }
-        .onAppear { canPaste = UIPasteboard.general.hasStrings }
-        .onChangeCompat(of: model.appActive) { on in if on { canPaste = UIPasteboard.general.hasStrings } }
-        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in canPaste = UIPasteboard.general.hasStrings }
     }
 
     /// A number from a link the owner did not call yet (cancelled, or the Android phone was not connected).
     private func takeRouted() {
         guard let n = router.keypadNumber else { return }
-        number = n
+        typed = DialText(n)
         router.keypadNumber = nil
+    }
+
+    /// A carrier code (*100#, *140*1#…) is a USSD request, answered in the USSD sheet, not a call: dialed as a call it ran
+    /// on the Android phone's own screen and nothing came back here (owner, 2026-12-01).
+    private func callButton<L: View>(width: CGFloat, sub: Int?, @ViewBuilder label: () -> L) -> some View {
+        let off = number.isEmpty || !model.linkState.isConnected
+        return Button {
+            hideKeyboard()
+            if UssdCode.isValid(number) { model.startUssd(number, sub: sub) } else { model.dial(number, sub: sub) }
+            // REGISTER: the number goes once it is dialed (the call screen or the code's sheet has it now).
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { typed = DialText(); longPressedZero = false }
+        } label: {
+            label().foregroundStyle(.white)
+                .frame(width: width, height: 72).background(Look.bubble, in: Look.round(28))
+        }
+        .buttonStyle(.plain).opacity(off ? 0.45 : 1).disabled(off)
+    }
+
+    @ViewBuilder private func matchRows(_ list: [DialMatches.Entry]) -> some View {
+        if list.isEmpty { Color.clear.frame(height: 0) } else {
+            VStack(spacing: 6) {
+                ForEach(list) { e in
+                    Button { typed = DialText(DialText.clean(e.number)) } label: {
+                        HStack(spacing: 12) {
+                            Avatar(name: e.name, photo: model.photo(for: e.number), size: 36)
+                            Text(verbatim: e.name).font(.v(.body).weight(.semibold)).foregroundStyle(Look.ink).lineLimit(1)
+                            Spacer(minLength: 8)
+                            Text(verbatim: model.formatted(e.number)).font(.v(.footnote)).foregroundStyle(Look.muted).lineLimit(1)
+                                .environment(\.layoutDirection, .leftToRight)
+                        }
+                        .padding(.horizontal, 12).frame(height: 52)
+                        .background(Look.card, in: Look.round(20)).contentShape(Look.round(20))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("keypad.match")
+                }
+            }
+        }
+    }
+
+    /// Only the number of a copied text. The button puts it in place of what is there, the menu at the cursor.
+    private func paste(_ text: String, replacing: Bool) {
+        guard let found = PastedNumber.find(in: text) else {
+            model.flash(String(localized: "No phone number in the copied text")); return
+        }
+        if replacing { typed = DialText(found) } else { typed.insert(found) }
+    }
+}
+
+/// REGISTER: the Keypad's number as a real text field (cursor, selection, Copy / Paste menu) without the iPhone's
+/// keyboard: the keys below type into it. It shows the number grouped ("0912 345 6789"); `DialText` keeps it plain.
+private struct NumberField: UIViewRepresentable {
+    @Binding var typed: DialText
+    let format: @MainActor (String) -> String
+    let pasted: @MainActor (String, Bool) -> Void
+
+    final class Field: UITextField {
+        var onPaste: (String) -> Void = { _ in }
+        var onCut: () -> Void = {}
+        var plainSelection: () -> String = { "" }
+
+        override func paste(_ sender: Any?) { if let s = UIPasteboard.general.string { onPaste(s) } }
+        override func copy(_ sender: Any?) { let s = plainSelection(); if !s.isEmpty { UIPasteboard.general.string = s } }
+        override func cut(_ sender: Any?) { let s = plainSelection(); if !s.isEmpty { UIPasteboard.general.string = s; onCut() } }
+    }
+
+    final class Coordinator: NSObject, UITextFieldDelegate {
+        var parent: NumberField
+        /// The field is being changed by the app, not by the owner.
+        var updating = false
+        init(_ parent: NumberField) { self.parent = parent }
+
+        func offsets(_ f: UITextField) -> (Int, Int)? {
+            guard let r = f.selectedTextRange, let shown = f.text else { return nil }
+            return (DialText.plainOffset(in: shown, at: f.offset(from: f.beginningOfDocument, to: r.start)),
+                    DialText.plainOffset(in: shown, at: f.offset(from: f.beginningOfDocument, to: r.end)))
+        }
+
+        func textFieldDidChangeSelection(_ f: UITextField) {
+            guard !updating, f.isFirstResponder, let (a, b) = offsets(f) else { return }
+            if a != parent.typed.start || b != parent.typed.end { parent.typed.select(a, b) }
+        }
+
+        func textFieldDidEndEditing(_ f: UITextField) {
+            let n = parent.typed.text.count
+            DispatchQueue.main.async { self.parent.typed.select(n, n) }
+        }
+
+        // A hardware keyboard, dictation or AutoFill.
+        func textField(_ f: UITextField, shouldChangeCharactersIn range: NSRange, replacementString s: String) -> Bool {
+            let shown = f.text ?? ""
+            parent.typed.select(DialText.plainOffset(in: shown, at: range.location),
+                                DialText.plainOffset(in: shown, at: range.location + range.length))
+            if s.isEmpty { parent.typed.deleteBack() } else { parent.typed.insert(s) }
+            return false
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> Field {
+        let f = Field()
+        let base = UIFont.systemFont(ofSize: 38, weight: .bold)
+        f.font = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 38) } ?? base
+        f.adjustsFontSizeToFitWidth = true; f.minimumFontSize = 18
+        f.textAlignment = .center; f.semanticContentAttribute = .forceLeftToRight
+        f.textColor = UIColor(Look.ink); f.tintColor = UIColor(Look.accent)
+        f.inputView = UIView()   // the keys on the screen type, not the iPhone's keyboard
+        f.autocorrectionType = .no; f.spellCheckingType = .no
+        f.delegate = context.coordinator
+        f.accessibilityIdentifier = "keypad.number"
+        f.accessibilityLabel = String(localized: "Number")
+        f.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        f.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return f
+    }
+
+    func updateUIView(_ f: Field, context: Context) {
+        let c = context.coordinator
+        c.parent = self
+        f.onPaste = { pasted($0, false) }
+        f.onCut = { typed.deleteBack() }
+        f.plainSelection = { typed.selected }
+        c.updating = true; defer { c.updating = false }
+        let shown = DialText.shown(typed.text, formatted: format(typed.text))
+        let changed = f.text != shown
+        if changed { f.text = shown }
+        guard f.isFirstResponder else { return }
+        if let (a, b) = c.offsets(f), !changed, a == typed.start, b == typed.end { return }
+        if let a = f.position(from: f.beginningOfDocument, offset: DialText.shownOffset(in: shown, of: typed.start)),
+           let b = f.position(from: f.beginningOfDocument, offset: DialText.shownOffset(in: shown, of: typed.end)) {
+            f.selectedTextRange = f.textRange(from: a, to: b)
+        }
     }
 }

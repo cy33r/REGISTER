@@ -27,7 +27,7 @@ struct CallSimSection: View {
             } header: {
                 Text("Calls")
             } footer: {
-                JustifiedText("Calls from Contacts, Messages and the Keypad go out on this SIM; Recents calls back on the SIM the call used. Phone's default: the SIM you chose for that person, else Android's.")
+                JustifiedText("Calls from Contacts and Messages go out on this SIM; Recents calls back on the SIM the call used. The Keypad has a button for each SIM. Phone's default: the SIM you chose for that person, else Android's.")
             }
         }
     }

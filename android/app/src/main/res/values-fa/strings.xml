@@ -217,6 +217,8 @@
     <string name="dialer_recents_empty">هنوز تماسی نیست</string>
     <string name="dial_on_sim">تماس · %1$s</string>
     <string name="dial_delete">پاک کردن</string>
+    <string name="dial_paste">چسباندن</string>
+    <string name="dial_paste_none">در متن کپی‌شده شماره‌ای نیست</string>
     <string name="dial_failed">تماس گرفته نشد: %1$s</string>
     <string name="ussd_waiting">در انتظار پاسخ اپراتور…</string>
     <string name="ussd_failed">کد پاسخی نگرفت.</string>

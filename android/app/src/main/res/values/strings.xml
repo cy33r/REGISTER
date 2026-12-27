@@ -217,6 +217,8 @@
     <string name="dialer_recents_empty">NO CALLS YET</string>
     <string name="dial_on_sim">CALL · %1$s</string>
     <string name="dial_delete">DELETE</string>
+    <string name="dial_paste">PASTE</string>
+    <string name="dial_paste_none">NO PHONE NUMBER IN THE COPIED TEXT</string>
     <string name="dial_failed">COULD NOT CALL: %1$s</string>
     <string name="ussd_waiting">WAITING FOR THE CARRIER\'S ANSWER…</string>
     <string name="ussd_failed">THE CODE GOT NO ANSWER.</string>
