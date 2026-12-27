@@ -412,11 +412,11 @@ private struct NumberField: UIViewRepresentable {
     final class Field: UITextField {
         var onPaste: (String) -> Void = { _ in }
         var onCut: () -> Void = {}
-        var selected: () -> String = { "" }
+        var plainSelection: () -> String = { "" }
 
         override func paste(_ sender: Any?) { if let s = UIPasteboard.general.string { onPaste(s) } }
-        override func copy(_ sender: Any?) { let s = selected(); if !s.isEmpty { UIPasteboard.general.string = s } }
-        override func cut(_ sender: Any?) { let s = selected(); if !s.isEmpty { UIPasteboard.general.string = s; onCut() } }
+        override func copy(_ sender: Any?) { let s = plainSelection(); if !s.isEmpty { UIPasteboard.general.string = s } }
+        override func cut(_ sender: Any?) { let s = plainSelection(); if !s.isEmpty { UIPasteboard.general.string = s; onCut() } }
     }
 
     final class Coordinator: NSObject, UITextFieldDelegate {
@@ -475,7 +475,7 @@ private struct NumberField: UIViewRepresentable {
         c.parent = self
         f.onPaste = { pasted($0, false) }
         f.onCut = { typed.deleteBack() }
-        f.selected = { typed.selected }
+        f.plainSelection = { typed.selected }
         c.updating = true; defer { c.updating = false }
         let shown = DialText.shown(typed.text, formatted: format(typed.text))
         let changed = f.text != shown
