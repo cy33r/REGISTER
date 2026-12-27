@@ -23,6 +23,7 @@ import android.widget.Toast
 import app.tether.R
 import app.tether.TetherApp
 import app.tether.core.CallEntry
+import app.tether.data.PastedNumber
 import app.tether.data.Ussd
 import app.tether.data.UssdCode
 import app.tether.telecom.CallRegistry
@@ -170,7 +171,7 @@ class DialerActivity : Activity() {
     private fun paste(replace: Boolean) {
         val clip = getSystemService(android.content.ClipboardManager::class.java).primaryClip
         val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
-        val found = app.tether.data.PastedNumber.find(text)
+        val found = PastedNumber.find(text)
         if (found == null) { Toast.makeText(this, R.string.dial_paste_none, Toast.LENGTH_SHORT).show(); return }
         if (replace) number.setText("")
         type(found)
