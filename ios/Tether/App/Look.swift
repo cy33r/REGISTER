@@ -37,6 +37,8 @@ enum Look {
     static let end = c(0xDB3D2D, 0xDB3D2D)
     static let answer = c(0x0F857C, 0x0F857C)
     /// A sent text, a switch that is on: white stands on it in both themes.
+    /// Under the white sign of iOS's paste button.
+    static let paste = c(0x0A6F69, 0x1B3034)
     static let bubble = c(0x0A6F69, 0x0A6F69)
     static let on = c(0x0F857C, 0x0F857C)
 

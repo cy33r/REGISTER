@@ -172,6 +172,8 @@ final class AppModel {
 
     private(set) var nameIndex: [String: String] = [:]
     private(set) var photoIndex: [String: String] = [:]
+    /// Every number of the contacts, for the Keypad's suggestions.
+    private(set) var dialIndex: [DialMatches.Entry] = []
 
     private static func splitShared(_ snapshot: Snapshot) -> Snapshot {
         var d = snapshot; d.sms = SharedThreads.split(d.sms); return d
@@ -523,16 +525,18 @@ final class AppModel {
 
     private func rebuildIndex() {
         if !AppModel.runningTests { contactsMirror.contactsChanged(data.contacts) }
-        var n: [String: String] = [:], p: [String: String] = [:]
+        var n: [String: String] = [:], p: [String: String] = [:], dial: [DialMatches.Entry] = []
         for c in data.contacts {
             for ph in c.phones {
                 let k = PhoneNumber.matchKey(ph.n)
                 guard !k.isEmpty else { continue }
                 n[k] = c.name
+                dial.append(DialMatches.Entry(id: dial.count, name: c.name, number: ph.n))
                 if let photo = c.photo { p[k] = photo }
             }
         }
         nameIndex = n
+        dialIndex = dial
         derivedCache = nil   // a contact is never spam
         photoIndex = p
     }

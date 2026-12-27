@@ -12,7 +12,7 @@ final class EntryUITests: TetherUITestCase {
         tap(alert.buttons["Cancel"])
         waitGone(app.alerts.firstMatch)
         wait(element("keypad.number"))
-        XCTAssertEqual(element("keypad.number").label.filter(\.isNumber), "15550101", "the number is not left in the Keypad")
+        XCTAssertEqual((element("keypad.number").value as? String ?? "").filter(\.isNumber), "15550101", "the number is not left in the Keypad")
         XCTAssertFalse(element("incall.end").exists, "a link dialed without a tap")
     }
 
@@ -39,7 +39,7 @@ final class EntryUITests: TetherUITestCase {
         XCTAssertTrue(alert.buttons["Show in Keypad"].exists, "an unlinked app offers to call")
         tap(alert.buttons["Show in Keypad"])
         wait(element("keypad.number"))
-        XCTAssertEqual(element("keypad.number").label.filter(\.isNumber), "15550103")
+        XCTAssertEqual((element("keypad.number").value as? String ?? "").filter(\.isNumber), "15550103")
     }
 
     func testPairingLinkAsksBeforePairing() {

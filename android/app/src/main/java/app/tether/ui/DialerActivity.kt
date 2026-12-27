@@ -69,7 +69,13 @@ class DialerActivity : Activity() {
         root.addView(bar, LinearLayout.LayoutParams(-1, -2))
 
         // The number, large and centered, with delete beside it (never over the keys).
-        number = EditText(this).apply {
+        // REGISTER: the long-press menu's Paste takes only the number of the copied text too, at the cursor.
+        number = object : EditText(this) {
+            override fun onTextContextMenuItem(id: Int): Boolean {
+                if (id != android.R.id.paste && id != android.R.id.pasteAsPlainText) return super.onTextContextMenuItem(id)
+                paste(replace = false); return true
+            }
+        }.apply {
             hint = getString(R.string.dialer_hint); textSize = 32f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.text))
             setHintTextColor(getColor(R.color.muted)); inputType = android.text.InputType.TYPE_CLASS_PHONE
             textDirection = View.TEXT_DIRECTION_LTR; showSoftInputOnFocus = false; background = null; isSingleLine = true
@@ -79,7 +85,12 @@ class DialerActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR; setPadding(0, dp(8), 0, dp(12))
         }
-        field.addView(View(this), LinearLayout.LayoutParams(dp(48), 1))
+        field.addView(android.widget.ImageButton(this).apply {
+            setImageResource(R.drawable.ic_ui_paste); setColorFilter(getColor(R.color.on_soft))
+            background = Look.shape(this@DialerActivity, R.color.soft, 15)
+            contentDescription = getString(R.string.dial_paste)
+            setOnClickListener { paste(replace = true) }
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
         field.addView(number)
         field.addView(TextView(this).apply {
             text = "⌫"; textSize = 24f; gravity = Gravity.CENTER; setTextColor(getColor(R.color.muted))
@@ -151,12 +162,25 @@ class DialerActivity : Activity() {
     }
 
     private fun type(s: String) {
-        val at = number.selectionStart.takeIf { it >= 0 } ?: number.text.length
-        number.text.insert(at, s)
+        val a = minOf(number.selectionStart, number.selectionEnd); val b = maxOf(number.selectionStart, number.selectionEnd)
+        if (a < 0) number.text.append(s) else number.text.replace(a, b, s)
+    }
+
+    /** The number of the copied text: in place of what is there (the button), or at the cursor (the menu). */
+    private fun paste(replace: Boolean) {
+        val clip = getSystemService(android.content.ClipboardManager::class.java).primaryClip
+        val text = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        val found = app.tether.data.PastedNumber.find(text)
+        if (found == null) { Toast.makeText(this, R.string.dial_paste_none, Toast.LENGTH_SHORT).show(); return }
+        if (replace) number.setText("")
+        type(found)
+        if (replace) number.setSelection(number.text.length)
     }
 
     private fun erase() {
-        val at = number.selectionStart.let { if (it < 0) number.text.length else it }
+        val a = minOf(number.selectionStart, number.selectionEnd); val b = maxOf(number.selectionStart, number.selectionEnd)
+        if (a in 0 until b) { number.text.delete(a, b); return }
+        val at = if (b < 0) number.text.length else b
         if (at > 0) number.text.delete(at - 1, at)
     }
 

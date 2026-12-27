@@ -24,6 +24,84 @@ public enum PastedNumber {
     }
 }
 
+/// REGISTER: a number being typed on the Keypad: plain ("+98912…", "*100#"), with a cursor or a selection in it. The
+/// screen shows it grouped; the offsets of the two are translated here.
+public struct DialText: Equatable, Sendable {
+    public private(set) var text: String
+    public private(set) var start: Int
+    public private(set) var end: Int
+
+    public init(_ s: String = "") { text = Self.clean(s); start = text.count; end = text.count }
+
+    static func isPlain(_ c: Character) -> Bool { ("0"..."9").contains(c) || c == "+" || c == "*" || c == "#" || c == "," }
+    public static func clean(_ s: String) -> String { OneTimeCode.ascii(s).filter(isPlain) }
+
+    public var selected: String { String(Array(text)[start..<end]) }
+
+    public mutating func select(_ a: Int, _ b: Int) {
+        start = min(max(0, min(a, b)), text.count); end = min(max(0, max(a, b)), text.count)
+    }
+
+    /// In place of the selection, else at the cursor; the cursor goes behind it.
+    public mutating func insert(_ s: String) {
+        let new = Self.clean(s)
+        var c = Array(text)
+        c.replaceSubrange(start..<end, with: Array(new))
+        text = String(c); start += new.count; end = start
+    }
+
+    /// The selection, else the character before the cursor.
+    public mutating func deleteBack() {
+        if start == end { if start == 0 { return }; start -= 1 }
+        var c = Array(text)
+        c.removeSubrange(start..<end)
+        text = String(c); end = start
+    }
+
+    /// The grouped number, unless grouping changed more than the spacing ("0098…" shown as "+98…").
+    public static func shown(_ plain: String, formatted: String) -> String { formatted.filter(isPlain) == plain ? formatted : plain }
+
+    /// How many characters of the number stand before `offset` of what is shown.
+    public static func plainOffset(in shown: String, at offset: Int) -> Int { shown.prefix(max(0, offset)).filter(isPlain).count }
+
+    /// Where the cursor stands in what is shown: right behind the number's character before it.
+    public static func shownOffset(in shown: String, of plain: Int) -> Int {
+        guard plain > 0 else { return 0 }
+        var n = 0
+        for (i, c) in shown.enumerated() where isPlain(c) { n += 1; if n == plain { return i + 1 } }
+        return shown.count
+    }
+}
+
+/// REGISTER: the contacts whose number fits what is typed on the Keypad.
+public enum DialMatches {
+    public struct Entry: Identifiable, Equatable, Sendable {
+        public let id: Int
+        public let name: String
+        public let number: String
+        let core: String
+        public init(id: Int, name: String, number: String) {
+            self.id = id; self.name = name; self.number = number; core = SearchText.numberCore(number)
+        }
+    }
+
+    /// Numbers that begin with it first, then those that have it further on; none when the number is complete.
+    public static func find(_ typed: String, in list: [Entry], limit: Int = 3) -> [Entry] {
+        guard !typed.contains("*"), !typed.contains("#") else { return [] }
+        // A country code still being followed by its number ("+98 93") counts as the "0" of "093".
+        let plain = DialText.clean(typed)
+        let q = ["+98", "0098"].first(where: plain.hasPrefix).map { SearchText.numberCore(String(plain.dropFirst($0.count))) } ?? SearchText.numberCore(plain)
+        guard q.count >= 2 else { return [] }
+        var first: [Entry] = [], later: [Entry] = []
+        for e in list {
+            if e.core == q { return [] }
+            if e.core.hasPrefix(q) { if first.count < limit { first.append(e) } }
+            else if q.count >= 3, later.count < limit, e.core.contains(q) { later.append(e) }
+        }
+        return Array((first + later).prefix(limit))
+    }
+}
+
 extension PhoneNumber {
     /// The number with its country code where it is certain (an Iranian mobile written "0912…"), for iMessage.
     public static func international(_ number: String) -> String {

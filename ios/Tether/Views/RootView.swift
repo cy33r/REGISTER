@@ -56,7 +56,11 @@ struct RootView: View {
             if !router.dockHidden && !keyboardUp { Dock(linkNews: updates.hasNews).transition(.move(edge: .bottom)) }
         }
         .background(Look.bg.ignoresSafeArea())
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
+            // The Keypad's number field has no keyboard of its own (height 0): the bar at the bottom stays.
+            let height = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
+            keyboardUp = height > 120
+        }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .overlay(alignment: .bottom) {
             if let err = model.lastError {

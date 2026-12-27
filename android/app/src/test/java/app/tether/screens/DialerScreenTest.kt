@@ -57,6 +57,24 @@ class DialerScreenTest {
         assertEquals("a long press on 0 types +", "+", number(a))
     }
 
+    @Test fun aCopiedNumberIsPastedAndEditedAtTheCursor() {
+        val a = open()
+        val clips = app.getSystemService(android.content.ClipboardManager::class.java)
+        clips.setPrimaryClip(android.content.ClipData.newPlainText("", "دفتر: ۰۲۱-۱۲۳۴ ۵۶۷۸ داخلی"))
+        type(a, "99")
+        tap(Screens.byDesc(a, s(R.string.dial_paste)))
+        assertEquals("only the number, in place of what was there", "02112345678", number(a))
+        val field = Screens.all(Screens.root(a)).filterIsInstance<EditText>().single()
+        field.setSelection(3)
+        type(a, "7")
+        assertEquals("021712345678", number(a))
+        tap(Screens.byDesc(a, s(R.string.dial_delete)))
+        assertEquals("02112345678", number(a))
+        clips.setPrimaryClip(android.content.ClipData.newPlainText("", "سلام"))
+        tap(Screens.byDesc(a, s(R.string.dial_paste)))
+        assertEquals("a text without a number changes nothing", "02112345678", number(a))
+    }
+
     @Test fun aTelLinkFillsTheNumber() {
         val a = open { data = Uri.parse("tel:$ADA") }
         assertEquals(ADA, number(a))

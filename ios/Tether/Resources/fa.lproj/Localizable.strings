@@ -463,7 +463,7 @@
 "SIM for calls" = "سیم‌کارت تماس‌ها";
 "Phone's default" = "پیش‌فرض گوشی";
 "Ask every time" = "هر بار بپرس";
-"Calls from Contacts, Messages and the Keypad go out on this SIM; Recents calls back on the SIM the call used. Phone's default: the SIM you chose for that person, else Android's." = "تماس از مخاطبین، پیام‌ها و صفحه‌کلید با این سیم‌کارت گرفته می‌شود و «اخیر» با همان سیم‌کارت قبلی تماس می‌گیرد. «پیش‌فرض گوشی» یعنی سیم‌کارتی که برای آن شخص انتخاب کرده‌اید، وگرنه پیش‌فرض اندروید.";
+"Calls from Contacts and Messages go out on this SIM; Recents calls back on the SIM the call used. The Keypad has a button for each SIM. Phone's default: the SIM you chose for that person, else Android's." = "تماس از مخاطبین و پیام‌ها با این سیم‌کارت گرفته می‌شود و «اخیر» با همان سیم‌کارت قبلی تماس می‌گیرد. صفحه‌کلید برای هر سیم‌کارت یک دکمه دارد. «پیش‌فرض گوشی» یعنی سیم‌کارتی که برای آن شخص انتخاب کرده‌اید، وگرنه پیش‌فرض اندروید.";
 "Choose the SIM for this call." = "سیم‌کارت این تماس را انتخاب کنید.";
 
 /* Link › Messages › SIM for texts */
@@ -528,3 +528,6 @@
 "Calls, texts and sound are ready." = "تماس، پیام و صدا آماده‌اند.";
 "Login code · %@" = "کد ورود · %@";
 "iPhone" = "آیفون";
+
+/* REGISTER 1.6.2 */
+"Number" = "شماره";
