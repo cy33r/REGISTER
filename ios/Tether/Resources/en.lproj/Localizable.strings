@@ -388,15 +388,10 @@
 "No answer from the carrier" = "NO ANSWER FROM THE CARRIER";
 "The carrier refused the code" = "THE CARRIER REFUSED THE CODE";
 "The network has no service for this code" = "THE NETWORK HAS NO SERVICE FOR THIS CODE";
-"The carrier did not answer in 25 seconds" = "THE CARRIER DID NOT ANSWER IN 25 SECONDS";
-"The carrier did not answer in 30 seconds" = "THE CARRIER DID NOT ANSWER IN 30 SECONDS";
 "No carrier menu is open (it may have timed out)" = "NO CARRIER MENU IS OPEN (IT MAY HAVE TIMED OUT)";
 "Not a carrier code (like *123#)" = "NOT A CARRIER CODE (LIKE *123#)";
 "Android denied the request (phone permission)" = "ANDROID DENIED THE REQUEST (PHONE PERMISSION)";
 "A reply is digits, * or #" = "A REPLY IS DIGITS, * OR #";
-"The carrier refused the code. Some carriers answer only codes dialed on the phone: with Wireless debugging paired in REGISTER, REGISTER dials them after 2 refusals" = "THE CARRIER REFUSED THE CODE. SOME CARRIERS ANSWER ONLY CODES DIALED ON THE PHONE: WITH WIRELESS DEBUGGING PAIRED IN REGISTER, REGISTER DIALS THEM AFTER 2 REFUSALS";
-"The carrier refused the code. Send it again: from now on REGISTER dials codes on this SIM as the phone's own dialer does and reads the answer from its screen" = "THE CARRIER REFUSED THE CODE. SEND IT AGAIN: FROM NOW ON REGISTER DIALS CODES ON THIS SIM AS THE PHONE'S OWN DIALER DOES AND READS THE ANSWER FROM ITS SCREEN";
-"The carrier refused the code. If it refuses once more, REGISTER dials codes on this SIM as the phone's own dialer does" = "THE CARRIER REFUSED THE CODE. IF IT REFUSES ONCE MORE, REGISTER DIALS CODES ON THIS SIM AS THE PHONE'S OWN DIALER DOES";
 "Tap one to add it to your message. It goes as part of a normal text message." = "TAP ONE TO ADD IT TO YOUR MESSAGE. IT GOES AS PART OF A NORMAL TEXT MESSAGE.";
 "Test your first call" = "TEST YOUR FIRST CALL";
 "Call setup" = "CALL SETUP";
@@ -422,7 +417,6 @@
 "SIM for calls" = "SIM FOR CALLS";
 "Phone's default" = "PHONE'S DEFAULT";
 "Ask every time" = "ASK EVERY TIME";
-"Calls from Contacts and Messages go out on this SIM; Recents calls back on the SIM the call used. The Keypad has a button for each SIM. Phone's default: the SIM you chose for that person, else Android's." = "CALLS FROM CONTACTS AND MESSAGES GO OUT ON THIS SIM; RECENTS CALLS BACK ON THE SIM THE CALL USED. THE KEYPAD HAS A BUTTON FOR EACH SIM. PHONE'S DEFAULT: THE SIM YOU CHOSE FOR THAT PERSON, ELSE ANDROID'S.";
 "Choose the SIM for this call." = "CHOOSE THE SIM FOR THIS CALL.";
 
 /* Link › Messages › SIM for texts */
@@ -511,12 +505,10 @@
 "Create New Contact" = "CREATE NEW CONTACT";
 "Add to Existing Contact" = "ADD TO EXISTING CONTACT";
 "Add to Contacts" = "ADD TO CONTACTS";
-"Hold to choose the SIM" = "HOLD TO CHOOSE THE SIM";
 "%@ More Results" = "%@ MORE RESULTS";
 "Results" = "RESULTS";
 "Close" = "CLOSE";
 "Automatic internet: while this iPhone has no internet and the Android phone's mobile data is on, it comes over Bluetooth, without the hotspot. Once before: turn on Bluetooth tethering under Android phone, then tap the Android phone in Settings › Bluetooth here." = "AUTOMATIC INTERNET: WHILE THIS IPHONE HAS NO INTERNET AND THE ANDROID PHONE'S MOBILE DATA IS ON, IT COMES OVER BLUETOOTH, WITHOUT THE HOTSPOT. ONCE BEFORE: TURN ON BLUETOOTH TETHERING UNDER ANDROID PHONE, THEN TAP THE ANDROID PHONE IN SETTINGS › BLUETOOTH HERE.";
-"The file must be under 10 MB." = "THE FILE MUST BE UNDER 10 MB.";
 "The file was not sent." = "THE FILE WAS NOT SENT.";
 "Greeting saved" = "GREETING SAVED";
 "Sent to the Android phone" = "SENT TO THE ANDROID PHONE";
@@ -555,9 +547,17 @@
 "No voicemail" = "NO VOICEMAIL";
 "Send a photo or video" = "SEND A PHOTO OR VIDEO";
 "Send a file" = "SEND A FILE";
-"Up to 10 MB, over Bluetooth, without Wi-Fi, so a large file takes a while. It waits while you are in a call. From the Android phone: Share, then Send to iPhone." = "UP TO 10 MB, OVER BLUETOOTH, WITHOUT WI-FI, SO A LARGE FILE TAKES A WHILE. IT WAITS WHILE YOU ARE IN A CALL. FROM THE ANDROID PHONE: SHARE, THEN SEND TO IPHONE.";
 "From the Android phone" = "FROM THE ANDROID PHONE";
 "No files" = "NO FILES";
 "Unknown Senders" = "UNKNOWN SENDERS";
 "No Unknown Senders" = "NO UNKNOWN SENDERS";
 "New Message" = "NEW MESSAGE";
+"The carrier did not answer in 40 seconds" = "THE CARRIER DID NOT ANSWER IN 40 SECONDS";
+"The carrier refused the code. Some carriers answer only codes dialed on the phone: with Wireless debugging paired, REGISTER dials them there and reads the answer" = "THE CARRIER REFUSED THE CODE. SOME CARRIERS ANSWER ONLY CODES DIALED ON THE PHONE: WITH WIRELESS DEBUGGING PAIRED, REGISTER DIALS THEM THERE AND READS THE ANSWER";
+"Calls from Contacts and Messages go out on this SIM; Recents calls back on the SIM the call used. The Keypad always asks. Phone's default: the SIM you chose for that person, else Android's." = "CALLS FROM CONTACTS AND MESSAGES GO OUT ON THIS SIM; RECENTS CALLS BACK ON THE SIM THE CALL USED. THE KEYPAD ALWAYS ASKS. PHONE'S DEFAULT: THE SIM YOU CHOSE FOR THAT PERSON, ELSE ANDROID'S.";
+"With both phones on the same Wi-Fi a file of any size goes fast; without it, up to 10 MB over Bluetooth. It waits while you are in a call. From the Android phone: Share, then Send to iPhone." = "WITH BOTH PHONES ON THE SAME WI-FI A FILE OF ANY SIZE GOES FAST; WITHOUT IT, UP TO 10 MB OVER BLUETOOTH. IT WAITS WHILE YOU ARE IN A CALL. FROM THE ANDROID PHONE: SHARE, THEN SEND TO IPHONE.";
+"For a file over 10 MB both phones must be on the same Wi-Fi." = "FOR A FILE OVER 10 MB BOTH PHONES MUST BE ON THE SAME WI-FI.";
+"The file could not be read." = "THE FILE COULD NOT BE READ.";
+"Over Wi-Fi" = "OVER WI-FI";
+"Over Bluetooth" = "OVER BLUETOOTH";
+"Preparing…" = "PREPARING…";

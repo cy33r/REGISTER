@@ -383,7 +383,7 @@
     <string name="share_channel">فرستادن فایل</string>
     <string name="share_no_iphone">آیفون وصل نیست.</string>
     <string name="share_unreadable">این مورد فایل نیست یا خوانده نشد.</string>
-    <string name="share_too_big">فایل باید کمتر از ۱۰ مگابایت باشد.</string>
+    <string name="share_too_big">برای فایل بیشتر از ۱۰ مگابایت، هر دو گوشی باید روی یک وای‌فای باشند.</string>
     <string name="share_started">فرستادن به آیفون شروع شد.</string>
     <string name="share_sending">در حال فرستادن %1$s</string>
     <string name="share_sent">%1$s به آیفون رسید</string>

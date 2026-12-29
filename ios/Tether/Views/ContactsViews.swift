@@ -196,6 +196,7 @@ struct ContactDetailView: View {
         } message: {
             Text("You will not receive phone calls or messages from people on the block list.")
         }
+        .edgeBack()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {

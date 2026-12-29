@@ -57,7 +57,7 @@ import app.tether.core.Phone as PhoneEntry
 class Hub(private val app: TetherApp) : ConnectionListener {
     companion object {
         /** REGISTER: the longest a carrier code (or a menu reply) may take before it is given up. */
-        const val USSD_LIMIT_MS = 40_000L
+        const val USSD_LIMIT_MS = 55_000L
         const val TAG = "Tether"
         const val PAGE_WEIGHT = 12_000
         /** Before the phone-mic setting: "mute this phone's microphone during bridged calls" (true reads as "mute"). */
@@ -525,27 +525,13 @@ class Hub(private val app: TetherApp) : ConnectionListener {
                     val err = if (!UssdCode.valid(code)) "Not a carrier code (like *123#)" else if (dry(c)) "dry run: not sent" else "Another code is still waiting for its answer"
                     c.send(Message(T.USSD_RESULT, JSONObject().put("ok", false).put("err", err), re = m.id))
                 } else ussdRun(c, m) {
-                    run {
-                        // Android's background USSD API (no screen; works while the phone is locked), unless this SIM's
-                        // carrier refused it UssdRoute.REFUSALS times in a row: then dialed as the phone's own dialer runs
-                        // it, the answer read from its dialog through Tether's adb. Never both for one code: a code sent
-                        // twice could buy a package twice.
-                        val key = UssdRoute.key(sub)
-                        val refused = app.prefs.getInt(key, 0)
-                        val adb = app.prefs.getBoolean("adb_paired", false)
-                        if (UssdRoute.dial(refused, adb) && ussdDialer.available()) ussdDialer.dial(code, sub).also { res ->
-                            // REGISTER: dialing did not work either: the next code tries Android's API again.
-                            if (!res.optBoolean("ok")) app.prefs.edit().putInt(key, 0).apply()
-                        }
-                        else ussd.send(code, sub).also { res ->
-                            val n = UssdRoute.after(refused, res)
-                            if (n != refused) app.prefs.edit().putInt(key, n).apply()
-                            if (n > refused) {
-                                res.put("err", UssdRoute.refusedNote(n, adb))
-                                LinkLog.add("carrier code refused through Android's USSD API ($n in a row)" +
-                                    if (UssdRoute.dial(n, adb)) ": codes on this SIM are dialed from now on" else "")
-                            }
-                        }
+                    // As the phone's own dialer runs it, the answer read from its dialog; Android's background API only
+                    // where REGISTER cannot read that dialog (UssdRoute). Never both for one code.
+                    val adb = app.prefs.getBoolean("adb_paired", false)
+                    if (ussdDialer.available()) ussdDialer.dial(code, sub)
+                    else ussd.send(code, sub).also { res ->
+                        LinkLog.add("carrier code through Android's USSD API: ${if (res.optBoolean("ok")) "answered" else res.optString("err")}")
+                        if (res.optString("err") == UssdRoute.REFUSED) res.put("err", UssdRoute.refusedNote(adb))
                     }
                 }
             }

@@ -361,6 +361,7 @@ struct CallInfoView: View {
             }
             .disabled(!model.linkState.isConnected)
         }
+        .edgeBack()
         .navigationBarTitleDisplayMode(.inline)
         .modifier(SaveNumber(number: num, way: $saving))
         .confirmationDialog(name, isPresented: $confirmBlock, titleVisibility: .visible) {
@@ -411,6 +412,12 @@ struct ContactHeader: View {
     }
 }
 
+/// Where the green button stands: the SIMs come up above it.
+private struct CallSpot: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
 struct KeypadView: View {
     @Environment(\.appModel) private var model
     @Environment(\.router) private var router
@@ -419,8 +426,6 @@ struct KeypadView: View {
     @State private var longPressedZero = false
     @State private var showMore = false
     @State private var askSim = false
-    /// The hold on Call asked for the SIM: the tap that ends it does not call.
-    @State private var heldCall = false
     @State private var saving: SaveNumber.Way?
 
     private let keys = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["*", "0", "#"]]
@@ -477,9 +482,19 @@ struct KeypadView: View {
             }
         }
         .modifier(SaveNumber(number: number, way: $saving))
-        .confirmationDialog("Choose the SIM for this call.", isPresented: $askSim, titleVisibility: .visible) {
-            ForEach(model.sims) { sim in Button(sim.shortTitle) { place(sim.sub) }.accessibilityIdentifier("keypad.sim.\(sim.slot)") }
-            Button("Cancel", role: .cancel) {}
+        .overlayPreferenceValue(CallSpot.self) { spot in
+            GeometryReader { geo in
+                ZStack(alignment: .bottom) {
+                    if askSim, let spot {
+                        TapAway { askSim = false }
+                        SimChooser(sims: model.sims, id: "keypad.sim") { sim in askSim = false; place(sim.sub) }
+                            .padding(.bottom, geo.size.height - geo[spot].minY + 12)
+                            .transition(.scale(scale: 0.6, anchor: .bottom).combined(with: .opacity))
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
+                .animation(.spring(response: 0.32, dampingFraction: 0.74), value: askSim)
+            }
         }
         .background(Color(.systemBackground).ignoresSafeArea())
         .ignoresSafeArea(.keyboard)
@@ -541,10 +556,9 @@ struct KeypadView: View {
         .simultaneousGesture(LongPressGesture().onEnded { _ in if k == "0" { typed.insert("+"); longPressedZero = true } })
     }
 
-    /// Add contact, the one green Call, and delete. A tap calls on the default SIM (its name stands on the button); with
-    /// two SIMs, holding it asks which one.
+    /// Add contact, the one green Call, and delete. With two SIMs a tap shows both above the
+    /// button, and the one tapped calls.
     private func bottomRow(size: CGFloat, gap: CGFloat) -> some View {
-        let two = model.sims.count > 1
         let off = number.isEmpty || !model.linkState.isConnected
         return HStack(spacing: gap) {
             Menu {
@@ -557,24 +571,13 @@ struct KeypadView: View {
             .accessibilityLabel(Text("Add to Contacts")).accessibilityIdentifier("keypad.addContact")
             .opacity(number.isEmpty || model.name(for: number) != nil ? 0 : 1)
             .disabled(number.isEmpty || model.name(for: number) != nil || !model.linkState.isConnected)
-            Button { if heldCall { heldCall = false } else { startCall() } } label: {
-                VStack(spacing: 2) {
-                    Image(systemName: "phone.fill").font(.system(size: size * (two ? 0.34 : 0.4)))
-                    if two, let sim = defaultSim { Text(verbatim: sim.shortTitle).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6) }
-                }
-                .padding(.horizontal, 6).foregroundStyle(.white)
-                .frame(width: size, height: size).background(Look.on, in: Circle()).contentShape(Circle())
+            Button { startCall() } label: {
+                Image(systemName: "phone.fill").font(.system(size: size * 0.4)).foregroundStyle(.white)
+                    .frame(width: size, height: size).background(Look.on, in: Circle()).contentShape(Circle())
             }
             .buttonStyle(.plain).opacity(off ? 0.55 : 1).disabled(off)
-            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                guard two, !off else { return }
-                heldCall = true; askSim = true
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            })
-            .onChangeCompat(of: askSim) { up in if !up { heldCall = false } }
-            .accessibilityLabel(Text("Call") + Text(verbatim: two ? " " + (defaultSim?.shortTitle ?? "") : ""))
-            .accessibilityHint(two ? Text("Hold to choose the SIM") : Text(verbatim: ""))
-            .accessibilityAction(named: Text("Choose the SIM for this call.")) { if two, !off { askSim = true } }
+            .anchorPreference(key: CallSpot.self, value: .bounds) { $0 }
+            .accessibilityLabel(Text("Call"))
             .accessibilityIdentifier("keypad.call")
             Button { typed.deleteBack() } label: {
                 Image(systemName: "delete.backward.fill").font(.system(size: size * 0.29))
@@ -592,12 +595,7 @@ struct KeypadView: View {
         }
     }
 
-    private var defaultSim: SimInfo? { model.sims.first { $0.sub == model.keypadSim } ?? model.sims.first }
-
-    /// Link › SIM for calls › "Ask every time" asks here as well.
-    private func startCall() {
-        if model.sims.count > 1, CallSimSetting.saved == .ask { askSim = true } else { place(model.keypadSim) }
-    }
+    private func startCall() { if model.sims.count > 1 { askSim = true } else { place(model.keypadSim) } }
 
     /// A number from a link the owner did not call yet (cancelled, or the Android phone was not connected).
     private func takeRouted() {
@@ -718,6 +716,10 @@ private struct NumberField: UIViewRepresentable {
         f.adjustsFontSizeToFitWidth = true; f.minimumFontSize = 18
         f.textAlignment = .center; f.semanticContentAttribute = .forceLeftToRight
         f.textColor = .label; f.tintColor = .systemBlue
+        // "*21#" has no letters: without this a Persian iPhone lays it out from the right.
+        let p = NSMutableParagraphStyle(); p.baseWritingDirection = .leftToRight; p.alignment = .center
+        f.defaultTextAttributes[.paragraphStyle] = p
+        f.defaultTextAttributes[.writingDirection] = [NSWritingDirection.leftToRight.rawValue | NSWritingDirectionFormatType.override.rawValue]
         f.inputView = UIView()   // the keys on the screen type, not the iPhone's keyboard
         f.autocorrectionType = .no; f.spellCheckingType = .no
         f.delegate = context.coordinator
@@ -737,7 +739,10 @@ private struct NumberField: UIViewRepresentable {
         c.updating = true; defer { c.updating = false }
         let shown = DialText.shown(typed.text, formatted: format(typed.text))
         let changed = f.text != shown
-        if changed { f.text = shown }
+        if changed {
+            f.text = shown
+            if let all = f.textRange(from: f.beginningOfDocument, to: f.endOfDocument) { f.setBaseWritingDirection(.leftToRight, for: all) }
+        }
         guard f.isFirstResponder else { return }
         if let (a, b) = c.offsets(f), !changed, a == typed.start, b == typed.end { return }
         if let a = f.position(from: f.beginningOfDocument, offset: DialText.shownOffset(in: shown, of: typed.start)),

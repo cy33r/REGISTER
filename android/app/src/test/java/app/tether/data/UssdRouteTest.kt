@@ -1,39 +1,23 @@
 package app.tether.data
 
-import org.json.JSONObject
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import org.junit.Assert.*
 import org.junit.Test
 
-/** Which way a SIM's carrier codes go: Android's background API by default, the dialer only after refusals. */
 class UssdRouteTest {
-    private val refused = JSONObject().put("ok", false).put("err", UssdRoute.REFUSED)
-    private val answered = JSONObject().put("ok", true).put("text", "Balance: 5")
-    private val noService = JSONObject().put("ok", false).put("err", "The network has no service for this code")
-
-    @Test fun theBackgroundApiStaysTheDefault() {
-        assertFalse("a SIM never refused: never dialed (it needs the screen, a locked phone may not show the answer)", UssdRoute.dial(0, adb = true))
-        assertFalse("one refusal may be the network having a bad moment", UssdRoute.dial(1, adb = true))
-        assertTrue(UssdRoute.dial(UssdRoute.REFUSALS, adb = true))
-        assertFalse("without Tether's adb nothing can read the dialog", UssdRoute.dial(5, adb = false))
+    @Test fun aRefusalSaysWhatHelps() {
+        assertEquals(UssdRoute.REFUSED, UssdRoute.refusedNote(adb = true))
+        assertTrue(UssdRoute.refusedNote(adb = false).contains("Wireless debugging"))
     }
 
-    @Test fun onlyRefusalsInARowCount() {
-        assertEquals(1, UssdRoute.after(0, refused))
-        assertEquals(2, UssdRoute.after(1, refused))
-        assertEquals("an answer starts again", 0, UssdRoute.after(1, answered))
-        assertEquals("no service or a timeout say nothing about the API", 1, UssdRoute.after(1, noService))
-    }
+    private fun node(cls: String, text: String, id: String = "") =
+        "<node text=\"$text\" resource-id=\"$id\" class=\"$cls\" package=\"com.android.phone\" bounds=\"[0,0][10,10]\" />"
 
-    @Test fun theClientIsToldWhatHappensNext() {
-        assertTrue(UssdRoute.refusedNote(1, adb = true).startsWith(UssdRoute.REFUSED))
-        assertTrue(UssdRoute.refusedNote(2, adb = true).contains("from now on"))
-        assertTrue(UssdRoute.refusedNote(2, adb = false).contains("Wireless debugging"))
-    }
-
-    @Test fun eachSimHasItsOwnCount() {
-        assertEquals("ussd_refused_2", UssdRoute.key(2))
-        assertEquals("ussd_refused_-1", UssdRoute.key(null))
+    @Test fun aSpinnerIsNoAnswer() {
+        val busy = "<hierarchy>" + node("android.widget.ProgressBar", "") + node("android.widget.TextView", "USSD code running…", "android:id/message") + "</hierarchy>"
+        assertTrue(UssdScreen.running(busy))
+        val menu = "<hierarchy>" + node("android.widget.TextView", "ستاره یک&#10;0-مکالمه&#10;1-شارژ", "android:id/message") +
+            node("android.widget.EditText", "") + node("android.widget.Button", "Send", "android:id/button1") + "</hierarchy>"
+        assertFalse(UssdScreen.running(menu)); assertTrue(UssdScreen.waitsForReply(menu))
+        assertEquals("ستاره یک\n0-مکالمه\n1-شارژ", UssdScreen.text(menu))
     }
 }

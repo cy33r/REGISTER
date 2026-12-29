@@ -370,6 +370,7 @@ struct ConversationRow: View {
 struct ThreadView: View {
     @Environment(\.appModel) private var model
     let thread: Int64
+    @State private var askSim = false
     @State private var sub: Int?
     @State private var confirmDelete = false
     @State private var confirmBlock = false
@@ -585,6 +586,19 @@ struct ThreadView: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) { if !selecting { header(name) } }
+        .overlay {
+            ZStack(alignment: .topTrailing) {
+                Color.clear.allowsHitTesting(false)
+                if askSim {
+                    TapAway { askSim = false }
+                    SimChooser(sims: model.sims, id: "thread.sim") { sim in askSim = false; model.dial(address, sub: sim.sub) }
+                        .padding(.horizontal, 12).padding(.top, 6)
+                        .transition(.scale(scale: 0.6, anchor: .top).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: 0.32, dampingFraction: 0.74), value: askSim)
+        }
+        .edgeBack()
         .navigationDestination(isPresented: $showInfo) {
             if let c = model.contact(for: address) { ContactDetailView(contact: c) }
             else { CallInfoView(num: address, ids: model.data.recents.filter { PhoneNumber.matchKey($0.num) == PhoneNumber.matchKey(address) }.prefix(20).map(\.id), message: { _ in showInfo = false }) }
@@ -607,17 +621,17 @@ struct ThreadView: View {
                         .accessibilityIdentifier("thread.selectedCount")
                 }
             }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                if !selecting {
-                    Button { model.call(address, rememberedFor: address) } label: { Image(systemName: "phone") }
-                        .disabled(!model.linkState.isConnected || address.isEmpty)
-                        .accessibilityIdentifier("thread.call")
-                }
-            }
+            // One item: an empty second one took room in the same circle and pushed the phone out of its middle.
             ToolbarItem(placement: .navigationBarTrailing) {
                 if selecting {
                     Button { finishSelecting() } label: { Text("Done").fontWeight(.semibold) }
                         .accessibilityIdentifier("thread.done")
+                } else {
+                    Button { hideKeyboard(); if case .ask = model.callSim(rememberedFor: address) { askSim.toggle() } else { model.call(address, rememberedFor: address) } } label: {
+                        Image(systemName: "phone.fill").font(.system(size: 17, weight: .medium)).frame(width: 30, height: 30, alignment: .center)
+                    }
+                    .disabled(!model.linkState.isConnected || address.isEmpty)
+                    .accessibilityLabel(Text("Call")).accessibilityIdentifier("thread.call")
                 }
             }
         }
@@ -875,10 +889,10 @@ struct Bubble: View {
         } message: {
             Text("This message will be deleted from your Android phone and all your devices.")
         }
-        .confirmationDialog(phone ?? "", isPresented: Binding(get: { phone != nil }, set: { if !$0 { phone = nil } }),
+        .confirmationDialog(phone.map(Fa.ltr) ?? "", isPresented: Binding(get: { phone != nil }, set: { if !$0 { phone = nil } }),
                             titleVisibility: .visible) {
             if let n = phone {
-                Button("Call \(n)") { model.call(n, rememberedFor: message.addr) }
+                Button("Call \(Fa.ltr(n))") { model.call(n, rememberedFor: message.addr) }
                 Button("Send message") { Router.shared.compose(to: n) }
                 Button("Copy") { UIPasteboard.general.string = n; model.flash(String(localized: "Copied")) }
             }
@@ -921,8 +935,8 @@ struct Bubble: View {
                 Button { UIPasteboard.general.url = url } label: { Label("Copy link", systemImage: "link") }
                 ShareLink(item: url) { Label("Share link", systemImage: "square.and.arrow.up") }
             case .phone(let n):
-                Button { model.call(n, rememberedFor: message.addr) } label: { Label("Call \(n)", systemImage: "phone") }
-                Button { UIPasteboard.general.string = n } label: { Label("Copy \(n)", systemImage: "doc.on.doc") }
+                Button { model.call(n, rememberedFor: message.addr) } label: { Label("Call \(Fa.ltr(n))", systemImage: "phone") }
+                Button { UIPasteboard.general.string = n } label: { Label("Copy \(Fa.ltr(n))", systemImage: "doc.on.doc") }
             case .email(let a):
                 Button { UIPasteboard.general.string = a } label: { Label("Copy \(a)", systemImage: "envelope") }
             case .address:
@@ -1373,6 +1387,7 @@ struct StarredView: View {
                                description: Text("Touch and hold a message, then tap Star."))
             }
         }
+        .edgeBack()
         .navigationTitle("Starred")
         .navigationBarTitleDisplayMode(.inline)
     }

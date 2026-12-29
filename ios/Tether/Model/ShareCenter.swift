@@ -9,7 +9,8 @@ final class ShareCenter: ObservableObject {
     static let shared = ShareCenter()
 
     struct Voice: Identifiable, Equatable { let url: URL; let number: String; let date: Date; var id: URL { url } }
-    struct Going: Equatable { let f: String; let name: String; let part: Double }
+    struct Going: Equatable { let f: String; let name: String; let part: Double; var wifi = false }
+    private struct Out { let f = UUID().uuidString.lowercased(); let name: String; let url: URL; let size: Int }
 
     let share = ShareExtension()
     @Published private(set) var linked = false
@@ -21,6 +22,10 @@ final class ShareCenter: ObservableObject {
     /// The Android phone's voicemail as it last said; nil until it answered (or an older build).
     @Published private(set) var voicemail: ShareExtension.Voicemail?
     private var ticking: Task<Void, Never>?
+    private var outbox: [Out] = []
+    private var sender: Task<Void, Never>?
+    private var wifiRun: Task<Wifi, Never>?
+    private static let reachedKey = "register.wifi.reached"
     private static let freshKey = "register.voicemail.new"
 
     private static func folder(_ name: String) -> URL {
@@ -40,6 +45,7 @@ final class ShareCenter: ObservableObject {
         share.onFile = { [weak self] o, d in MainActor.assumeIsolatedCompat { self?.came(o, d) } }
         share.progress = { [weak self] o, sent, err in MainActor.assumeIsolatedCompat { self?.moved(o, sent, err) } }
         share.voicemail = { [weak self] v in MainActor.assumeIsolatedCompat { self?.voicemail = v } }
+        share.onWifi = { [weak self] w, answer in MainActor.assumeIsolatedCompat { self?.fetch(w, answer) } }
         share.linked = { [weak self] up in
             MainActor.assumeIsolatedCompat {
                 self?.linked = up
@@ -63,15 +69,118 @@ final class ShareCenter: ObservableObject {
 
     // MARK: to the Android phone
 
-    func send(name: String, _ d: Data) {
-        guard linked else { AppModel.shared.lastError = String(localized: "The Android phone is not connected."); return }
-        guard !d.isEmpty, d.count <= ShareExtension.maxSize else { AppModel.shared.lastError = String(localized: "The file must be under 10 MB."); return }
-        put(ShareExtension.Offer(name: name, size: d.count, kind: "file"), d)
+    /// `file` is this app's own copy: it goes once it is sent.
+    func send(name: String, file: URL) {
+        guard linked else { AppModel.shared.lastError = String(localized: "The Android phone is not connected."); drop(file); return }
+        let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard size > 0 else { AppModel.shared.lastError = String(localized: "The file could not be read."); drop(file); return }
+        outbox.append(Out(name: name, url: file, size: size))
+        if going == nil { going = Going(f: outbox[0].f, name: name, part: 0) }
+        guard sender == nil else { return }
+        sender = Task {
+            UIApplication.shared.isIdleTimerDisabled = true
+            while let next = outbox.first {
+                await deliver(next)
+                drop(next.url)
+                outbox.removeAll { $0.f == next.f }
+            }
+            UIApplication.shared.isIdleTimerDisabled = false
+            going = nil; sender = nil
+        }
+    }
+
+    /// Straight over Wi-Fi, else (up to 10 MB) over Bluetooth.
+    private func deliver(_ o: Out) async {
+        going = Going(f: o.f, name: o.name, part: 0)
+        let run = Task { await overWifi(o) }
+        wifiRun = run
+        let how = await run.value
+        wifiRun = nil
+        guard outbox.contains(where: { $0.f == o.f }) else { return }   // cancelled
+        switch how {
+        case .sent: AppModel.shared.flash(String(localized: "Sent to the Android phone"))
+        case .broke where o.size > ShareExtension.maxSize: AppModel.shared.lastError = String(localized: "The file was not sent.")
+        case .none where o.size > ShareExtension.maxSize:
+            AppModel.shared.lastError = String(localized: "For a file over 10 MB both phones must be on the same Wi-Fi.")
+        default:
+            guard let d = try? Data(contentsOf: o.url) else { return }
+            put(ShareExtension.Offer(f: o.f, name: o.name, size: d.count, kind: "file"), d)
+            while share.busy { try? await Task.sleep(nanoseconds: 500_000_000) }
+        }
+    }
+
+    private enum Wifi { case sent, none, broke }
+
+    private func overWifi(_ o: Out) async -> Wifi {
+        let ask = ShareExtension.Wifi(f: o.f, name: o.name, size: o.size, dir: "up")
+        let where_: ShareExtension.Wifi? = await withCheckedContinuation { c in
+            var told = false
+            func tell(_ w: ShareExtension.Wifi?) { if !told { told = true; c.resume(returning: w) } }
+            share.askWifi(ask) { tell($0) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 10) { tell(nil) }
+        }
+        guard let pipe = await reach(where_, f: o.f) else { AppEvents.shared.add("file: no way over Wi-Fi (ok \(where_?.ok ?? false))"); return .none }
+        defer { pipe.close() }
+        return await kept {
+            do {
+                try await pipe.send(o.url, size: o.size, rest: { await self.share.resting }) { at in await self.at(o.f, o.name, at, o.size) }
+                AppEvents.shared.add("file sent over Wi-Fi: \(o.size / 1024) KB")
+                return .sent
+            } catch { AppEvents.shared.add("file over Wi-Fi broke off: \(error)"); return .broke }
+        }
+    }
+
+    /// The first time iOS asks for the local network: then there is time for the answer.
+    private func reach(_ w: ShareExtension.Wifi?, f: String) async -> WifiPipe? {
+        guard let w, w.ok != false, let hosts = w.addrs, let port = w.port, let key = w.key else { return nil }
+        let pipe = await WifiPipe.open(hosts: hosts, port: port, key: key, f: f, seconds: UserDefaults.standard.bool(forKey: Self.reachedKey) ? 8 : 30)
+        if pipe != nil { UserDefaults.standard.set(true, forKey: Self.reachedKey) }
+        return pipe
+    }
+
+    /// iOS lets a started transfer run on for a while after the app is left.
+    private func kept<T>(_ work: () async -> T) async -> T {
+        let id = UIApplication.shared.beginBackgroundTask()
+        defer { if id != .invalid { UIApplication.shared.endBackgroundTask(id) } }
+        return await work()
+    }
+
+    private func at(_ f: String, _ name: String, _ n: Int, _ size: Int) {
+        let part = Double(n) / Double(size)
+        if let g = going, g.f == f, part - g.part < 0.01, part < 1 { return }
+        going = Going(f: f, name: name, part: part, wifi: true)
+    }
+
+    private func drop(_ u: URL) { try? FileManager.default.removeItem(at: u) }
+
+    /// The Android phone has a file for this iPhone.
+    private func fetch(_ w: ShareExtension.Wifi, _ answer: @escaping (ShareExtension.Wifi) -> Void) {
+        guard w.dir == "down", let size = w.size, size > 0 else { answer(.init(f: w.f, ok: false)); return }
+        Task {
+            await kept {
+                guard let pipe = await reach(w, f: w.f) else { answer(.init(f: w.f, ok: false)); return }
+                answer(.init(f: w.f, ok: true))
+                defer { pipe.close() }
+                let name = w.name ?? "file", tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+                do {
+                    try await pipe.receive(into: tmp, size: size) { at in await self.at(w.f, name, at, size) }
+                    let url = place(name)
+                    try FileManager.default.moveItem(at: tmp, to: url)
+                    try await pipe.stored()
+                    arrived(url, w.f)
+                } catch { drop(tmp); AppEvents.shared.add("file from the Android phone broke off: \(error)") }
+                if going?.f == w.f { going = nil }
+            }
+        }
     }
 
     func sendGreeting(_ ulaw: Data) { put(ShareExtension.Offer(name: "greeting", size: ulaw.count, kind: "greeting"), ulaw) }
 
-    func cancel() { if let g = going { share.cancel(g.f); going = nil } }
+    func cancel() {
+        guard let g = going else { return }
+        outbox.removeAll { $0.f == g.f }
+        wifiRun?.cancel(); share.cancel(g.f); going = nil
+    }
 
     private func put(_ o: ShareExtension.Offer, _ d: Data) {
         if going == nil { going = Going(f: o.f, name: o.name, part: 0) }
@@ -112,17 +221,26 @@ final class ShareCenter: ObservableObject {
             notify(id: "voicemail-\(ms)", title: String(localized: "New voicemail"), body: AppModel.shared.displayName(o.meta?.num ?? ""), page: .voicemail)
             return
         }
-        // The name only, never a path; a second file of one name gets a number.
-        let clean = String((o.name as NSString).lastPathComponent.filter { $0 != "/" && $0 != "\0" }.drop { $0 == "." }.prefix(120))
+        let url = place(o.name)
+        guard (try? d.write(to: url)) != nil else { return }
+        arrived(url, o.f)
+    }
+
+    /// The name only, never a path; a second file of one name gets a number.
+    private func place(_ given: String) -> URL {
+        let clean = String((given as NSString).lastPathComponent.filter { $0 != "/" && $0 != "\0" }.drop { $0 == "." }.prefix(120))
         let name = (clean.isEmpty ? "file" : clean) as NSString
         var url = Self.filesFolder.appendingPathComponent(name as String), n = 2
         while FileManager.default.fileExists(atPath: url.path) {
             let ext = name.pathExtension
             url = Self.filesFolder.appendingPathComponent("\(name.deletingPathExtension) \(n)" + (ext.isEmpty ? "" : ".\(ext)")); n += 1
         }
-        guard (try? d.write(to: url)) != nil else { return }
+        return url
+    }
+
+    private func arrived(_ url: URL, _ f: String) {
         reload()
-        notify(id: "file-\(o.f)", title: String(localized: "File from the Android phone"), body: url.lastPathComponent, page: .files)
+        notify(id: "file-\(f)", title: String(localized: "File from the Android phone"), body: url.lastPathComponent, page: .files)
     }
 
     private func notify(id: String, title: String, body: String, page: Router.Page) {

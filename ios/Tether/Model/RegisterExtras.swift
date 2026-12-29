@@ -139,10 +139,20 @@ extension SimInfo {
     /// The SIM's one name everywhere, in capitals: its own, else its carrier's. A name that only wraps the carrier's
     /// ("IR-MCI" of MCI) is the carrier's: "MCI", not "IR-MCI · MCI".
     var shortTitle: String {
-        let n = name.trimmingCharacters(in: .whitespaces).uppercased(), c = carrier.trimmingCharacters(in: .whitespaces).uppercased()
+        let n = Self.short(name), c = Self.short(carrier)
         if n.isEmpty { return c.isEmpty ? "SIM \(slot + 1)" : c }
         let words = n.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
         return !c.isEmpty && words.contains(c) ? c : n
     }
     var title: String { shortTitle }
+
+    /// The two big carriers under the short names the owner uses.
+    private static func short(_ s: String) -> String {
+        let s = s.trimmingCharacters(in: .whitespaces).uppercased()
+        switch s.filter({ $0.isLetter || $0.isNumber }) {
+        case "IRANCELL", "MTNIRANCELL", "IRMTNIRANCELL", "MTN", "IRCELL", "ایرانسل": return "IRCELL"
+        case "IRMCI", "MCI", "IRTCI", "HAMRAHEAVAL", "HAMRAHAVAL", "همراهاول": return "MCI"
+        default: return s
+        }
+    }
 }

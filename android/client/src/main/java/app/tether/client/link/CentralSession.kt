@@ -80,12 +80,14 @@ class CentralSession(
             lastRx = now()
             try {
                 reader.append(b, off, len)
+                var whole = false
                 while (true) {
                     val r = reader.next() ?: break
+                    whole = true
                     handle(r, events)
                     if (over) break
                 }
-                partialSince = if (reader.pendingBytes == 0) 0L else partialSince.takeIf { it != 0L } ?: lastRx
+                partialSince = if (reader.pendingBytes == 0) 0L else partialSince.takeIf { it != 0L && !whole } ?: lastRx
             } catch (e: FramingException) {
                 fail("framing: ${e.message}", events)
             } catch (e: HandshakeException) {

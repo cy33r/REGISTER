@@ -75,15 +75,15 @@ final class PhoneUITests: TetherUITestCase {
         openTab("Keypad")
         for k in ["1", "5", "5", "5", "0", "1", "0", "1"] { tap(element("key.\(k)")) }
         wait(text("Sara Ahmadi"), "a contact's number typed on the Keypad does not show the name")
-        XCTAssertTrue(element("keypad.call.0").isEnabled, "the call button is off with a number")
+        XCTAssertTrue(element("keypad.call").isEnabled, "the call button is off with a number")
     }
 
     func testKeypadCallButtonStartsTheCallScreenAndEndReturns() {
         launch()
         openTab("Keypad")
-        XCTAssertFalse(element("keypad.call.0").isEnabled, "the call button is on without a number")
+        XCTAssertFalse(element("keypad.call").isEnabled, "the call button is on without a number")
         for k in ["1", "2", "3"] { tap(element("key.\(k)")) }
-        tap(element("keypad.call.0"))
+        tap(element("keypad.call"))
         wait(element("incall.end"), "the call button did not open the call screen")
         XCTAssertEqual(element("incall.status").label, "calling…")
         tap(element("incall.end"))
@@ -95,7 +95,7 @@ final class PhoneUITests: TetherUITestCase {
         launch(linked: false)
         openTab("Keypad")
         tap(element("key.1"))
-        XCTAssertFalse(element("keypad.call.0").isEnabled, "the call button is on without the Android phone")
+        XCTAssertFalse(element("keypad.call").isEnabled, "the call button is on without the Android phone")
     }
 
     /// A carrier code on the Keypad opens the USSD sheet, not a call: the carrier's menu, a reply, the answer (demo).
@@ -103,7 +103,7 @@ final class PhoneUITests: TetherUITestCase {
         launch()
         openTab("Keypad")
         for k in ["*", "1", "0", "0", "#"] { tap(element("key.\(k)")) }
-        tap(element("keypad.call.0"))
+        tap(element("keypad.call"))
         wait(app.navigationBars["Carrier code"], "a carrier code did not open the USSD sheet")
         XCTAssertFalse(element("incall.end").exists, "a carrier code started a call")
         let menu = wait(element("ussd.answer"), "no answer from the carrier")

@@ -94,21 +94,26 @@ struct FilesView: View {
     @ObservedObject private var center = ShareCenter.shared
     @State private var choosing = false
     @State private var photo: PhotosPickerItem?
+    @State private var loading = false
 
     var body: some View {
         List {
             Section {
                 PhotosPicker(selection: $photo, matching: .any(of: [.images, .videos])) { Label("Send a photo or video", systemImage: "photo") }
                 Button { choosing = true } label: { Label("Send a file", systemImage: "doc") }
+                if loading { HStack(spacing: 10) { ProgressView(); Text("Preparing…").foregroundStyle(.secondary) } }
                 if let g = center.going {
                     HStack {
-                        VStack(alignment: .leading, spacing: 4) { Text(verbatim: g.name).font(.v(.subheadline)).lineLimit(1); ProgressView(value: g.part) }
+                        VStack(alignment: .leading, spacing: 4) { Text(verbatim: g.name).font(.v(.subheadline)).lineLimit(1); ProgressView(value: g.part)
+                            Text(verbatim: Fa.percent(Int(g.part * 100)) + " · " + (g.wifi ? String(localized: "Over Wi-Fi") : String(localized: "Over Bluetooth")))
+                                .font(.v(.caption)).foregroundStyle(.secondary)
+                        }
                         Button { center.cancel() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                             .buttonStyle(.borderless).accessibilityLabel(Text("Cancel"))
                     }
                 }
             } footer: {
-                JustifiedText("Up to 10 MB, over Bluetooth, without Wi-Fi, so a large file takes a while. It waits while you are in a call. From the Android phone: Share, then Send to iPhone.")
+                JustifiedText("With both phones on the same Wi-Fi a file of any size goes fast; without it, up to 10 MB over Bluetooth. It waits while you are in a call. From the Android phone: Share, then Send to iPhone.")
             }
             .disabled(!center.linked)
             Section("From the Android phone") {
@@ -123,26 +128,61 @@ struct FilesView: View {
         .navigationTitle("Files")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { center.reload() }
-        .fileImporter(isPresented: $choosing, allowedContentTypes: [.item]) { r in
-            guard case .success(let u) = r else { return }
-            let open = u.startAccessingSecurityScopedResource()
-            defer { if open { u.stopAccessingSecurityScopedResource() } }
-            // Looked at before it is read: a film of gigabytes must not land in memory.
-            let size = (try? u.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            guard size <= ShareExtension.maxSize, let d = try? Data(contentsOf: u) else {
-                AppModel.shared.lastError = String(localized: "The file must be under 10 MB."); return
+        .sheet(isPresented: $choosing) {
+            FileChooser { files in
+                choosing = false
+                for u in files { center.send(name: u.lastPathComponent, file: u) }
             }
-            center.send(name: u.lastPathComponent, d)
+            .ignoresSafeArea()
         }
         .onChangeCompat(of: photo) { item in
             guard let item else { return }
             photo = nil
             Task {
-                guard let d = try? await item.loadTransferable(type: Data.self) else { return }
-                let ext = item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg"
+                loading = true
+                defer { loading = false }
+                guard let file = try? await item.loadTransferable(type: PickedMedia.self) else {
+                    AppModel.shared.lastError = String(localized: "The file could not be read."); return
+                }
+                let ext = file.url.pathExtension.isEmpty ? item.supportedContentTypes.first?.preferredFilenameExtension ?? "jpg" : file.url.pathExtension
                 let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyyMMdd-HHmmss"
-                center.send(name: "IPHONE-\(f.string(from: Date())).\(ext)", d)
+                center.send(name: "IPHONE-\(f.string(from: Date())).\(ext)", file: file.url)
             }
         }
+    }
+}
+
+/// A photo or film as a file of its own, however large: never whole in memory.
+private struct PickedMedia: Transferable {
+    let url: URL
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .movie) { try copy($0) }
+        FileRepresentation(importedContentType: .image) { try copy($0) }
+    }
+    private static func copy(_ r: ReceivedTransferredFile) throws -> PickedMedia {
+        let to = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension(r.file.pathExtension)
+        try FileManager.default.copyItem(at: r.file, to: to)
+        return PickedMedia(url: to)
+    }
+}
+
+/// The Files app's own picker. iOS hands over copies, so a chosen file can always be read.
+private struct FileChooser: UIViewControllerRepresentable {
+    let done: ([URL]) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(done) }
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let c = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
+        c.allowsMultipleSelection = true
+        c.delegate = context.coordinator
+        return c
+    }
+    func updateUIViewController(_ c: UIDocumentPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        let done: ([URL]) -> Void
+        init(_ done: @escaping ([URL]) -> Void) { self.done = done }
+        func documentPicker(_ c: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) { done(urls) }
+        func documentPickerWasCancelled(_ c: UIDocumentPickerViewController) { done([]) }
     }
 }

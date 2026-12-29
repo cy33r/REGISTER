@@ -222,6 +222,7 @@ private struct FirstCallView: View {
                         .accessibilityIdentifier("firstCall.clear")
                 }
             }
+            .edgeBack()
             .navigationTitle("Test your first call")
             .navigationBarTitleDisplayMode(.inline)
         }
@@ -393,6 +394,7 @@ struct AdvancedView: View {
             }
             ResetSection()
         }
+        .edgeBack()
         .navigationTitle("Advanced")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -544,6 +546,7 @@ struct LinkLogView: View {
                 .frame(maxWidth: .infinity, alignment: .leading).padding()
                 .environment(\.layoutDirection, .leftToRight)
         }
+        .edgeBack()
         .navigationTitle("Link log")
         .toolbar {
             // REGISTER: as a .txt file (a long text shared into Telegram and the like arrived as nothing).
@@ -578,6 +581,7 @@ struct ProblemReportView: View {
                 ProgressView("Building the report…")
             }
         }
+        .edgeBack()
         .navigationTitle("Problem report")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -649,6 +653,7 @@ struct BlockedListView: View {
         .overlay {
             if model.blockLists.blocked.isEmpty { EmptyStateView("No Blocked Contacts", systemImage: "hand.raised") }
         }
+        .edgeBack()
         .navigationTitle("Blocked Contacts")
     }
 }
@@ -692,7 +697,7 @@ struct SigningSection: View {
             Section {
                 LabeledContent("App expires") {
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(days == 0 ? String(localized: "Today") : String(localized: "in \(days) days"))
+                        Text(days == 0 ? String(localized: "Today") : String(localized: "in \(days) days", locale: Fa.locale))
                             .foregroundStyle(days <= 2 ? Color.red : (days <= 4 ? Color.orange : Color.primary))
                         Text(expiry.formatted(Fa.style(date: .abbreviated, time: .shortened))).font(.v(.caption)).foregroundStyle(.secondary)
                     }
@@ -1446,9 +1451,12 @@ struct SettingLabel: View {
     init(_ title: LocalizedStringKey, icon: String, color: Color) { self.title = title; self.icon = icon; self.color = color }
 
     var body: some View {
-        Label { Text(title) } icon: {
-            Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(.white)
+        // Not a Label: a list gives those another place than the ones inside a switch or a row with a value.
+        HStack(spacing: 14) {
+            Image(systemName: icon).resizable().scaledToFit().fontWeight(.medium).frame(width: 19, height: 17).foregroundStyle(.white)
                 .frame(width: 29, height: 29).background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .accessibilityHidden(true)
+            Text(title)
         }
     }
 }
