@@ -14,6 +14,7 @@ import android.webkit.MimeTypeMap
 import app.tether.R
 import app.tether.TetherApp
 import app.tether.core.ext.ShareExtension
+import app.tether.ui.UiPrefs
 import org.json.JSONObject
 import java.io.File
 import java.util.UUID
@@ -25,7 +26,7 @@ class PhoneShare(private val app: TetherApp) : ShareExtension.Host {
     val extension = ShareExtension(this)
     private val timer = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "share").apply { isDaemon = true } }
     private var ticking: java.util.concurrent.ScheduledFuture<*>? = null
-    private val ctx get() = app.tether.ui.UiPrefs.wrap(app)
+    private val ctx get() = UiPrefs.wrap(app)
 
     /** Runs only while something is on its way. */
     @Synchronized private fun watch() {

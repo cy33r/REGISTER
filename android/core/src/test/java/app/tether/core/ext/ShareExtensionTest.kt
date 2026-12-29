@@ -27,7 +27,8 @@ class ShareExtensionTest {
         override val peerName = "Test"; override val peerKind = "phone"; override val transport = "memory"
         override var inCall = false
         override fun send(m: Message): Boolean {
-            if (lose > 0) { lose--; return true }
+            if (lose > 0 && m.id != null) {   // a request on its way, not an answer
+                lose--; return true }
             val s = m.toJson()
             wire.add { val (r, l) = to(); r.route(l, Message.parse(s)) }; return true
         }

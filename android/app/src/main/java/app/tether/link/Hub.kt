@@ -23,6 +23,7 @@ import app.tether.audio.UplinkPreference
 import app.tether.audio.VoiceCodec
 import app.tether.core.AudioFrame
 import app.tether.core.CallInfo
+import app.tether.core.ContactMore
 import app.tether.core.Ext
 import app.tether.core.Message
 import app.tether.core.T
@@ -953,7 +954,7 @@ class Hub(private val app: TetherApp) : ConnectionListener {
     }
 
     /** REGISTER: the rest of the iPhone's contact form; absent from older apps, which then change none of it. */
-    private fun more(m: Message) = m.b.optJSONObject("more")?.let(app.tether.core.ContactMore::of)
+    private fun more(m: Message) = m.b.optJSONObject("more")?.let(ContactMore::of)
 
     private fun updateContact(c: Connection, m: Message) {
         val phones = m.b.optJSONArray("phones")?.let { a -> (0 until a.length()).map { val p = a.getJSONObject(it); PhoneEntry(p.getString("n"), p.optString("type", "mobile"), if (p.has("label")) p.optString("label") else null) } } ?: emptyList()
