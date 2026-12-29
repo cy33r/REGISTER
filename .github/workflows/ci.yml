@@ -51,7 +51,9 @@ jobs:
       - name: TetherCore tests
         working-directory: ios/TetherCore
         run: swift test --filter 'RegisterExtrasTests|KeypadMatchTests|ShareExtensionTests|SharedThreadsTests|OneTimeCodeTests|MessageBodiesTests|ContractTests'
+      # Also after a failed test: one wait for a Mac shows everything that is wrong.
       - name: iPhone app build (Release, unsigned)
+        if: ${{ !cancelled() }}
         working-directory: ios
         run: >
           xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Release -destination 'generic/platform=iOS'
@@ -59,6 +61,7 @@ jobs:
       # The release IPA is built with the newest Xcode on the runner (release.yml); the steps around this one use the
       # runner's default Xcode (an older SDK), so the app is checked with both.
       - name: iPhone app build with the newest Xcode (Release, unsigned)
+        if: ${{ !cancelled() }}
         working-directory: ios
         run: |
           x=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)

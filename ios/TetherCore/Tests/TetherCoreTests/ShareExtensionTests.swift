@@ -36,30 +36,30 @@ final class ShareExtensionTests: XCTestCase {
         ra.linkUp(pa); rb.linkUp(pb)
         ra.peerCaps(["x.register.share/1"]); rb.peerCaps(["x.register.share/1"])
     }
-    private func run() { var n = 0; while !wire.isEmpty, n < 5000 { n += 1; now += 0.06; wire.removeFirst()() } }
+    private func pass() { var n = 0; while !wire.isEmpty, n < 5000 { n += 1; now += 0.06; wire.removeFirst()() } }
 
     func testAFileArrivesWhole() throws {
-        try join(); a.send(offer, bytes); run()
+        try join(); a.send(offer, bytes); pass()
         XCTAssertEqual(got.count, 1); XCTAssertEqual(got.first?.1, bytes); XCTAssertEqual(sent, bytes.count); XCTAssertFalse(a.busy)
     }
 
     func testLostPartsAreSentAgain() throws {
         try join(); a.send(offer, bytes)
         for _ in 0..<3 where !wire.isEmpty { now += 0.06; wire.removeFirst()() }
-        pa.lose = 2; run()
-        for _ in 0..<4 { now += ShareExtension.stall + 1; a.tick(); run() }
+        pa.lose = 2; pass()
+        for _ in 0..<4 { now += ShareExtension.stall + 1; a.tick(); pass() }
         XCTAssertEqual(got.first?.1, bytes)
     }
 
     func testARefusedFileSaysWhy() throws {
-        try join(); b.accepts = { _ in "full" }; a.send(offer, bytes); run()
+        try join(); b.accepts = { _ in "full" }; a.send(offer, bytes); pass()
         XCTAssertEqual(error, "full"); XCTAssertFalse(a.busy); XCTAssertTrue(got.isEmpty)
     }
 
     func testNothingGoesOutDuringACall() throws {
-        try join(); pa.inCall = true; a.send(offer, bytes); run()
+        try join(); pa.inCall = true; a.send(offer, bytes); pass()
         XCTAssertTrue(got.isEmpty)
-        pa.inCall = false; a.tick(); run()
+        pa.inCall = false; a.tick(); pass()
         XCTAssertEqual(got.count, 1)
     }
 
