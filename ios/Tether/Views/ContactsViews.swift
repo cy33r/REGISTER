@@ -18,26 +18,18 @@ struct ContactsView: View {
                     Section("Favourites") {
                         ForEach(model.favourites) { c in FavouriteRow(contact: c) }
                     }
-                    .listRowBackground(Look.card)
                 }
-                Section(search.isEmpty && !model.favourites.isEmpty ? "All Contacts" : "") {
-                    ForEach(filtered) { c in
-                        NavigationLink {
-                            ContactDetailView(contact: c)
-                        } label: {
-                            HStack(spacing: 12) {
-                                Avatar(name: c.name, photo: c.photo, size: 42)
-                                Text(c.name)
-                                if c.starred { Image(systemName: "star.fill").font(.v(.caption2)).foregroundStyle(.yellow) }
-                            }
+                // By first letter, names only, as in the iPhone's Contacts.
+                ForEach(sections) { part in
+                    Section {
+                        ForEach(part.contacts) { c in
+                            NavigationLink { ContactDetailView(contact: c) } label: { Text(c.name).font(.v(.body).weight(.medium)) }
+                                .accessibilityIdentifier("contact.\(c.id)")
                         }
-                        .accessibilityIdentifier("contact.\(c.id)")
-                    }
+                    } header: { Text(verbatim: part.letter) }
                 }
-                .listRowBackground(Look.card)
             }
-            .listStyle(.insetGrouped)
-            .lookList()
+            .listStyle(.plain)
             .accessibilityIdentifier("contacts.list")
             .overlay {
                 if model.data.contacts.isEmpty { EmptyStateView("No contacts", systemImage: "person.crop.circle") }
@@ -62,6 +54,19 @@ struct ContactsView: View {
             .onAppear { if ProcessInfo.processInfo.arguments.contains("-TetherDemoImport") { importing = true } }   // screenshots
             #endif
         }
+    }
+
+    private struct Part: Identifiable { let id: Int; let letter: String; var contacts: [Contact] }
+
+    /// Contacts in a row with one first letter (the list comes sorted by name from the Android phone).
+    private var sections: [Part] {
+        var out: [Part] = []
+        for c in filtered {
+            let first = SearchText.fold(c.name.trimmingCharacters(in: .whitespaces)).first
+            let letter = first.flatMap { $0.isLetter ? $0.uppercased() : nil } ?? "#"
+            if out.last?.letter == letter { out[out.count - 1].contacts.append(c) } else { out.append(Part(id: out.count, letter: letter, contacts: [c])) }
+        }
+        return out
     }
 
     private var filtered: [Contact] {
@@ -120,12 +125,9 @@ struct ContactDetailView: View {
     @ViewBuilder private var bodyContent: some View {
         List {
             Section {
-                VStack(spacing: 10) {
-                    Avatar(name: contact.name, photo: contact.photo, size: 96)
-                    Text(contact.name).font(.v(.title2).weight(.semibold))
-                }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
+                ContactHeader(name: contact.name, photo: contact.photo,
+                              message: contact.phones.first.map { p in { openThread(p.n) } },
+                              call: contact.phones.first.map { p in { model.call(p.n, rememberedFor: p.n) } })
             }
             Section {
                 ForEach(contact.phones, id: \.self) { p in

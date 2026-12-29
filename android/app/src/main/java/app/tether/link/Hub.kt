@@ -436,6 +436,17 @@ class Hub(private val app: TetherApp) : ConnectionListener {
                     if (!dry(c)) bg { clearSmsNotices(app.sms.addressesIn(thread)) }
                 }
             }
+            // REGISTER: marked unread on the iPhone. The answer is this phone's list as it is now, whether it worked or not.
+            T.SMS_UNREAD -> bg {
+                val ids = m.b.optJSONArray("ids")?.let { a -> List(a.length()) { a.optLong(it) }.filter { it > 0 } }.orEmpty()
+                if (ids.isNotEmpty() && !dry(c)) {
+                    var ok = app.sms.markUnreadIds(ids)
+                    if (!ok) { runCatching { Adb.allowSmsWrite(app) }; ok = app.sms.markUnreadIds(ids) }
+                    Log.i(TAG, "sms.unread ids=${ids.size} -> $ok")
+                    if (ok) m.b.optLong("thread", -1).takeIf { it >= 0 }?.let { t -> bg { SmsAppRefresh.poke(app, t) } }
+                    app.sms.unreadIds()?.let { c.send(unreadMessage(it)) }
+                }
+            }
             T.SMS_DELETE -> bg { deleteSms(c, m) }
             T.CALLS_DELETE -> bg { deleteCalls(c, m) }
             T.LISTS_SET -> bg { setLists(c, m) }

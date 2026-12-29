@@ -531,3 +531,11 @@
 
 /* REGISTER 1.6.2 */
 "Number" = "شماره";
+
+/* 1.7.0 */
+"Outgoing call" = "تماس خروجی";
+"Missed call" = "تماس بی‌پاسخ";
+"Call details" = "جزئیات تماس";
+"Contact details" = "مشخصات مخاطب";
+"From:" = "از:";
+"Mark as unread" = "خوانده‌نشده کردن";

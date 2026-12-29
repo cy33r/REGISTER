@@ -271,7 +271,11 @@ enum AvatarImage {
 final class BatteryAlert: ObservableObject {
     static let shared = BatteryAlert()
     private static let levelKey = "register.battery.alert"
-    private var lastAlerted: Int?
+    /// Kept over a restart: iOS starts the app again in the background, and the same alert came once more.
+    private static let lastKey = "register.battery.alerted"
+    private var lastAlerted: Int? = UserDefaults.standard.object(forKey: "register.battery.alerted") as? Int {
+        didSet { if lastAlerted != oldValue { UserDefaults.standard.set(lastAlerted, forKey: Self.lastKey) } }
+    }
 
     /// 0 (off), 10, 15, 20, … 50.
     @Published var threshold: Int = UserDefaults.standard.object(forKey: "register.battery.alert") as? Int ?? 20 {

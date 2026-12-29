@@ -88,6 +88,29 @@ final class AppModelReceivedTests: XCTestCase {
         XCTAssertEqual(m.data.readUpTo[1], 1)
     }
 
+    func testMarkUnreadWaitsForTheAndroidPhone() {
+        feed(m, wire(MsgType.smsBatch, SmsBatchW(items: [sms(1, thread: 1, read: true, date: 1), sms(2, thread: 1, read: true, date: 2)], more: false)))
+        m.markRead(thread: 1)
+        m.markUnread(thread: 1)
+        XCTAssertEqual(m.unreadTotal, 1)
+        feed(m, wire(MsgType.smsUnread, SmsUnread(ids: [])))
+        XCTAssertEqual(m.unreadTotal, 1, "a list from before the change must not undo it")
+        feed(m, wire(MsgType.smsUnread, SmsUnread(ids: [2])))
+        XCTAssertNil(m.data.pendingUnread?[1])
+        feed(m, wire(MsgType.smsUnread, SmsUnread(ids: [])))
+        XCTAssertEqual(m.unreadTotal, 0, "read on the Android phone afterwards")
+    }
+
+    func testReadIsKeptUntilTheAndroidPhoneAgrees() {
+        feed(m, wire(MsgType.smsBatch, SmsBatchW(items: [sms(1, thread: 1, date: 1), sms(2, thread: 1, date: 2)], more: false)))
+        m.markRead(thread: 1)
+        feed(m, wire(MsgType.smsUnread, SmsUnread(ids: [2])))
+        XCTAssertNotNil(m.data.pendingRead?[1])
+        XCTAssertEqual(m.unreadTotal, 0)
+        feed(m, wire(MsgType.smsUnread, SmsUnread(ids: [])))
+        XCTAssertNil(m.data.pendingRead?[1])
+    }
+
     /// sms.unread lists the ids still unread on the Android phone: everything else is read.
     func testSmsUnread() {
         feed(m, wire(MsgType.smsBatch, SmsBatchW(items: [sms(1, thread: 1, date: 1), sms(2, thread: 1, date: 2), sms(3, thread: 2, date: 3)], more: false)))

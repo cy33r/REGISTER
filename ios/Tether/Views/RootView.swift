@@ -20,7 +20,6 @@ struct RootView: View {
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ObservedObject private var updates = UpdateCheck.shared
-    @State private var keyboardUp = false
 
     @ViewBuilder private var bodyContent: some View {
         @Perception.Bindable var router = router
@@ -35,33 +34,29 @@ struct RootView: View {
             ReturnToCallBanner()
             RemoteCallBanner()
             LinkHealthBanner()
-            if model.isPaired || router.tab != .link { StatusStrip() }
+            // Only in Link: elsewhere the app looks like the iPhone's own, and a lost link has its banner above.
+            if model.isPaired && router.tab == .link { StatusStrip() }
             TabView(selection: $router.tab) {
                 RecentsView()
-                    .toolbar(.hidden, for: .tabBar)
+                    .tabItem { Label("Recents", systemImage: "clock.fill") }
+                    .badge(model.missedCount)
                     .tag(Router.Tab.recents)
                 ContactsView()
-                    .toolbar(.hidden, for: .tabBar)
+                    .tabItem { Label("Contacts", systemImage: "person.crop.circle.fill") }
                     .tag(Router.Tab.contacts)
                 KeypadView()
-                    .toolbar(.hidden, for: .tabBar)
+                    .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
                     .tag(Router.Tab.keypad)
                 MessagesView()
-                    .toolbar(.hidden, for: .tabBar)
+                    .tabItem { Label("Messages", systemImage: "message.fill") }
+                    .badge(model.unreadTotal)
                     .tag(Router.Tab.messages)
                 LinkView()
-                    .toolbar(.hidden, for: .tabBar)
+                    .tabItem { Label("Link", systemImage: "antenna.radiowaves.left.and.right") }
+                    .badge(updates.hasNews ? 1 : 0)
                     .tag(Router.Tab.link)
             }
-            if !router.dockHidden && !keyboardUp { Dock(linkNews: updates.hasNews).transition(.move(edge: .bottom)) }
         }
-        .background(Look.bg.ignoresSafeArea())
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { note in
-            // The Keypad's number field has no keyboard of its own (height 0): the bar at the bottom stays.
-            let height = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
-            keyboardUp = height > 120
-        }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
         .overlay(alignment: .bottom) {
             if let err = model.lastError {
                 Text(err)
@@ -277,19 +272,18 @@ struct Avatar: View {
             if let photo, let data = Data(base64Encoded: photo), let img = UIImage(data: data) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
-                let c = Look.avatar(name)
                 ZStack {
-                    c.ground
+                    Look.avatar
                     if let text = AvatarImage.initials(name) {
-                        Text(text).font(.custom(AppFont.family, fixedSize: size * 0.36).weight(.bold)).foregroundStyle(c.letter)
+                        Text(text).font(.system(size: size * 0.4, weight: .medium, design: .rounded)).foregroundStyle(.white)
                     } else {
-                        Image(systemName: "person.fill").font(.system(size: size * 0.44)).foregroundStyle(c.letter)
+                        Image(systemName: "person.fill").font(.system(size: size * 0.5)).foregroundStyle(.white)
                     }
                 }
             }
         }
         .frame(width: size, height: size)
-        .clipShape(Look.square(size))
+        .clipShape(Circle())
     }
 }
 
@@ -313,11 +307,9 @@ struct SimPicker: View {
                 .onAppear { hideKeyboard() }   // the menu must not open under / over the keyboard
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "simcard")
-                    Text(label).font(.v(.caption).weight(.medium))
+                    Text(label).font(.v(.body))
+                    Image(systemName: "chevron.up.chevron.down").font(.system(size: 12, weight: .medium))
                 }
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Color(.tertiarySystemFill), in: Capsule())
             }
             .accessibilityIdentifier("sim.picker")
         }

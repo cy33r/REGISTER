@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 /// REGISTER: a paragraph set right to left and justified, so every full line is the same width (SwiftUI's Text cannot
-/// justify). Vazirmatn at the footnote size, following Dynamic Type; used for section footers and longer notes.
+/// justify). The system footnote style, following Dynamic Type; used for section footers and longer notes.
 struct JustifiedText: UIViewRepresentable {
     let text: String
     var color: UIColor = .secondaryLabel
@@ -30,7 +30,7 @@ struct JustifiedText: UIViewRepresentable {
         p.alignment = .justified
         p.baseWritingDirection = AppLang.isFa ? .rightToLeft : .leftToRight
         p.lineSpacing = 2
-        let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: AppFont.ui(size))
+        let font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .systemFont(ofSize: size))
         l.attributedText = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color, .paragraphStyle: p])
     }
 

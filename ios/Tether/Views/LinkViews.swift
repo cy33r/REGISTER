@@ -1413,7 +1413,7 @@ struct LookView: View {
     }
 }
 
-/// Mobile data and the hotspot as two tiles, mint while on.
+/// Mobile data and the hotspot as two tiles, blue while on.
 struct NetTiles: View {
     @Environment(\.appModel) private var model
     var body: some View { WithPerceptionTracking { bodyContent } }
@@ -1437,9 +1437,9 @@ struct NetTiles: View {
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(on ? Look.mintInk : Look.ink)
+            .foregroundStyle(on ? Look.onAccent : Look.ink)
             .padding(.horizontal, 16).frame(minHeight: 72)
-            .background(on ? Look.mint : Look.card, in: Look.round(26))
+            .background(on ? Look.accent : Look.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
         .disabled(value == nil || model.netPending != nil || !model.linkState.isConnected)

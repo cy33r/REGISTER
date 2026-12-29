@@ -65,6 +65,9 @@ struct Snapshot: Codable {
     var recents: [CallEntry] = []
     var contactsVersion = ""
     var readUpTo: [Int64: Int64] = [:]          // thread → newest SMS id the user has seen
+    /// Per conversation: read here / marked unread here, until the Android phone's unread list agrees. Nil in older files.
+    var pendingRead: [Int64: SmsRead]?
+    var pendingUnread: [Int64: Int64]?
     var drafts: [String: String] = [:]           // address key → draft text
     var threadSim: [String: Int] = [:]           // address key → subscription id picked with the SIM button there (calls use it)
     /// Address key → the SIM the conversation's texts take: the one picked there or the one its other side last wrote
