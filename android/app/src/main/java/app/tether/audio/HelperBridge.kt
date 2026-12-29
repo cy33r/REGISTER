@@ -229,20 +229,20 @@ class HelperBridge(private val ctx: Context) {
      */
     fun start(rate: Int, capture: String = "auto", inject: String = "auto", injectMs: Int = 40, testLine: Boolean = false,
               mic: String = "auto", micMute: Boolean = false, micCheck: Boolean = true, redirect: JSONObject = JSONObject(),
-              muteMemory: String? = null, active: Boolean = true, callFwd: String? = null): Boolean {
+              muteMemory: String? = null, active: Boolean = true, callFwd: String? = null, routeMutes: JSONObject? = null): Boolean {
         val id = ++startId
         lastInfo = null; lastUplink = null; lastMic = null
         return send(START, JSONObject().put("id", id).put("rate", rate).put("capture", capture).put("inject", inject).put("injectMs", injectMs)
             .put("testLine", testLine).put("mic", mic).put("micMute", micMute).put("micCheck", micCheck).put("redirect", redirect)
-            .put("muteMemory", muteMemory ?: JSONObject.NULL).put("active", active)
+            .put("muteMemory", muteMemory ?: JSONObject.NULL).put("routeMutes", routeMutes).put("active", active)
             .apply { callFwd?.let { put("callFwd", it) } }
             .toString().toByteArray())
     }
 
     /** The phone-mic setting changed during a bridged call. */
-    fun local(mic: String, micMute: Boolean, micCheck: Boolean, redirect: JSONObject = JSONObject(), muteMemory: String? = null) =
+    fun local(mic: String, micMute: Boolean, micCheck: Boolean, redirect: JSONObject = JSONObject(), muteMemory: String? = null, routeMutes: JSONObject? = null) =
         send(LOCAL, JSONObject().put("mic", mic).put("micMute", micMute).put("micCheck", micCheck).put("redirect", redirect)
-            .put("muteMemory", muteMemory ?: JSONObject.NULL).toString().toByteArray())
+            .put("muteMemory", muteMemory ?: JSONObject.NULL).put("routeMutes", routeMutes).toString().toByteArray())
 
     /** The bridged call is now active (connected) or no longer: the helper passes the uplink only while it is. */
     fun call(active: Boolean) = send(CALL, JSONObject().put("active", active).toString().toByteArray())

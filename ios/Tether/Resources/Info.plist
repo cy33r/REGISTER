@@ -44,6 +44,8 @@
 	<string>REGISTER از طریق بلوتوث به گوشی اندروید شما وصل می‌شود تا تماس‌ها و پیام‌های آن را روی این آیفون بیاورد.</string>
 	<key>NSContactsUsageDescription</key>
 	<string>مخاطبینی که در این آیفون انتخاب می‌کنید به گوشی اندروید منتقل می‌شوند، و اگر «کپی مخاطبین به این آیفون» را روشن کنید، مخاطبین اندروید در گروه REGISTER این آیفون کپی می‌شوند.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>برای باز کردن قفل REGISTER، اگر آن را روشن کرده باشید.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>دوربین کد جفت‌سازی نمایش‌داده‌شده روی گوشی اندروید را اسکن می‌کند.</string>
 	<key>NSMicrophoneUsageDescription</key>

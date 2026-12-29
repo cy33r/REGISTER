@@ -38,7 +38,7 @@ class DialerScreenTest {
         return a
     }
 
-    private fun number(a: DialerActivity) = Screens.all(Screens.root(a)).filterIsInstance<EditText>().single().text.toString()
+    private fun number(a: DialerActivity) = Screens.all(Screens.root(a)).filterIsInstance<EditText>().first().text.toString()
 
     /** Types [digits] on the keys ("+" is a long press on 0, as on the pad). */
     private fun type(a: DialerActivity, digits: String) {
@@ -64,7 +64,7 @@ class DialerScreenTest {
         type(a, "99")
         tap(Screens.byDesc(a, s(R.string.dial_paste)))
         assertEquals("only the number, in place of what was there", "02112345678", number(a))
-        val field = Screens.all(Screens.root(a)).filterIsInstance<EditText>().single()
+        val field = Screens.all(Screens.root(a)).filterIsInstance<EditText>().first()
         field.setSelection(3)
         type(a, "7")
         assertEquals("021712345678", number(a))

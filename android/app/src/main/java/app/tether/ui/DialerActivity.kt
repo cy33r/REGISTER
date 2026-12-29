@@ -39,6 +39,9 @@ class DialerActivity : Activity() {
     private lateinit var app: TetherApp
     private lateinit var number: EditText
     private lateinit var recents: LinearLayout
+    private var calls: List<Pair<CallEntry, String?>> = emptyList()
+    private var search = ""
+    private var missedOnly = false
     private val main = Handler(Looper.getMainLooper())
 
     // REGISTER: the app's own language and look (UiPrefs), right to left in Persian.
@@ -128,6 +131,27 @@ class DialerActivity : Activity() {
             setTextColor(getColor(R.color.text)); setPadding(dp(6), dp(22), dp(6), dp(8))
             layoutParams = LinearLayout.LayoutParams(-1, -2); textAlignment = View.TEXT_ALIGNMENT_VIEW_START
         })
+        // REGISTER: find a call by name or number, or only the missed ones.
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(10)) }
+        fun chip(t: Int, missed: Boolean) = TextView(this).apply {
+            text = getString(t); textSize = 14f; gravity = Gravity.CENTER; typeface = resources.getFont(R.font.vazirmatn_bold)
+            isClickable = true; isFocusable = true; setPadding(dp(18), 0, dp(18), 0); tag = missed
+            setOnClickListener { missedOnly = missed; paintChips(chips); filterRecents() }
+        }
+        chips.addView(chip(R.string.dialer_all, false), LinearLayout.LayoutParams(-2, dp(40)).apply { marginEnd = dp(8) })
+        chips.addView(chip(R.string.dialer_missed, true), LinearLayout.LayoutParams(-2, dp(40)))
+        paintChips(chips)
+        root.addView(EditText(this).apply {
+            hint = getString(R.string.dialer_search); textSize = 15f; isSingleLine = true; setPadding(dp(18), 0, dp(18), 0)
+            setTextColor(getColor(R.color.text)); setHintTextColor(getColor(R.color.muted)); background = Look.shape(this@DialerActivity, R.color.surface, 20)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: android.text.Editable?) { search = s?.toString().orEmpty(); filterRecents() }
+            })
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { bottomMargin = dp(10) })
+        root.addView(chips, LinearLayout.LayoutParams(-1, -2))
         recents = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(4), dp(14), dp(4))
             background = GradientDrawable().apply { setColor(getColor(R.color.surface)); cornerRadius = dp(26).toFloat() }
@@ -224,10 +248,28 @@ class DialerActivity : Activity() {
 
     private fun loadRecents() {
         Thread {
-            val list = runCatching { app.callLog.since(0, 40).reversed() }.getOrDefault(emptyList())
+            val list = runCatching { app.callLog.since(0, 300).reversed() }.getOrDefault(emptyList())
             val names = list.map { it.name ?: it.num.takeIf { n -> n.isNotEmpty() }?.let(app.contacts::nameFor) }
-            main.post { if (!isFinishing) showRecents(list, names) }
+            main.post { if (!isFinishing) { calls = list.zip(names); filterRecents() } }
         }.start()
+    }
+
+    private fun paintChips(row: LinearLayout) {
+        for (i in 0 until row.childCount) (row.getChildAt(i) as TextView).apply {
+            val on = tag == missedOnly
+            isSelected = on; setTextColor(getColor(if (on) android.R.color.white else R.color.text))
+            background = Look.shape(this@DialerActivity, if (on) R.color.call_green else R.color.surface, 20)
+        }
+    }
+
+    /** The newest 60 that fit: every row is a view of its own. */
+    private fun filterRecents() {
+        val q = search.trim(); val digits = q.filter { it.isDigit() }.map { Character.digit(it, 10) }.joinToString("").trimStart('0')
+        val list = calls.filter { (e, name) ->
+            (!missedOnly || e.type == CallLog.Calls.MISSED_TYPE || e.type == CallLog.Calls.REJECTED_TYPE) &&
+                (q.isEmpty() || name?.contains(q, ignoreCase = true) == true || (digits.length >= 2 && e.num.filter { it.isDigit() }.contains(digits)))
+        }.take(60)
+        showRecents(list.map { it.first }, list.map { it.second })
     }
 
     private fun showRecents(list: List<CallEntry>, names: List<String?>) {
@@ -309,8 +351,12 @@ class DialerActivity : Activity() {
     }
 
     /** The SIM's name, else its carrier's, in capitals. */
-    private fun simTitle(s: org.json.JSONObject): String =
-        s.optString("name").ifBlank { s.optString("carrier") }.ifBlank { "SIM ${s.optInt("slot") + 1}" }.uppercase(java.util.Locale.ROOT)
+    private fun simTitle(s: org.json.JSONObject): String {
+        val name = s.optString("name").trim().uppercase(java.util.Locale.ROOT); val carrier = s.optString("carrier").trim().uppercase(java.util.Locale.ROOT)
+        // "IR-MCI" of the carrier MCI is just MCI, as on the iPhone.
+        if (carrier.isNotEmpty() && name.split(Regex("[^\\p{L}\\p{N}]+")).contains(carrier)) return carrier
+        return name.ifEmpty { carrier }.ifEmpty { "SIM ${s.optInt("slot") + 1}" }
+    }
 
     /** Wide and teal, with the phone icon and its label (one per SIM on a dual-SIM phone). */
     private fun callButton(t: String, spoken: String = t, onClick: () -> Unit) = Button(this).apply {

@@ -5,7 +5,11 @@ import TetherCore
 import UserNotifications
 
 struct LinkView: View {
+    var close: () -> Void = {}
     @Environment(\.appModel) private var model
+    @ObservedObject private var auto = AutoInternet.shared
+    @ObservedObject private var lock = AppLock.shared
+    @ObservedObject private var share = ShareCenter.shared
     @State private var scanning = false
     @State private var confirmUnpair = false
     @State private var reporting = false
@@ -27,21 +31,40 @@ struct LinkView: View {
                 } else {
                     HealthSection()
                     if model.status != nil {
-                        Section { NetTiles() }
-                            .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
+                        Section {
+                            NetRow(title: "Mobile data", icon: "antenna.radiowaves.left.and.right", what: "data", value: model.net?.data)
+                            if model.net?.can?.hotspot != false {
+                                NetRow(title: "Wi-Fi hotspot", icon: "personalhotspot", what: "hotspot", value: model.net?.hotspot)
+                            }
+                            if model.net?.can?.bt != false {
+                                Toggle(isOn: $auto.on) { SettingLabel("Automatic internet", icon: "globe", color: .blue) }
+                                    .accessibilityIdentifier("link.autoInternet")
+                            }
+                        } footer: {
+                            JustifiedText("Automatic internet: while this iPhone has no internet and the Android phone's mobile data is on, it comes over Bluetooth, without the hotspot. Once before: turn on Bluetooth tethering under Android phone, then tap the Android phone in Settings › Bluetooth here.")
+                        }
                     }
                 }
 
-                SigningSection()
-
                 Section {
                     if model.status != nil {
-                        NavigationLink { PhoneDetailsView() } label: { Label("Android phone and internet", systemImage: "iphone.gen3") }
+                        NavigationLink { PhoneDetailsView() } label: { SettingLabel("Android phone and internet", icon: "smartphone", color: .indigo) }
                             .accessibilityIdentifier("link.details")
                     }
-                    NavigationLink { RecordingsView() } label: { Label("Call recordings", systemImage: "waveform") }
+                    NavigationLink { VoicemailView() } label: {
+                        LabeledContent { if let v = share.voicemail { Text(v.on == true ? "On" : "Off") } } label: { SettingLabel("Voicemail", icon: "recordingtape", color: .blue) }
+                    }
+                    .accessibilityIdentifier("link.voicemail")
+                    NavigationLink { RecordingsView() } label: { SettingLabel("Call recordings", icon: "waveform", color: .red) }
                         .accessibilityIdentifier("link.recordings")
-                    NavigationLink { AlertsView() } label: { Label("Alerts and spam", systemImage: "bell") }
+                    NavigationLink { FilesView() } label: { SettingLabel("Files", icon: "folder.fill", color: .blue) }
+                        .accessibilityIdentifier("link.files")
+                    Toggle(isOn: Binding(get: { lock.on }, set: { lock.set($0) })) { SettingLabel("Lock with Face ID", icon: "faceid", color: .green) }
+                        .accessibilityIdentifier("link.lock")
+                }
+
+                Section {
+                    NavigationLink { AlertsView() } label: { SettingLabel("Alerts and spam", icon: "bell.badge.fill", color: .red) }
                         .accessibilityIdentifier("link.alerts")
                     NavigationLink {
                         BlockedListView()
@@ -49,13 +72,15 @@ struct LinkView: View {
                         LabeledContent {
                             Text(verbatim: Fa.number(model.blockLists.blocked.count))
                         } label: {
-                            Label("Blocked Contacts", systemImage: "hand.raised")
+                            SettingLabel("Blocked Contacts", icon: "hand.raised.fill", color: .gray)
                         }
                     }
                     .accessibilityIdentifier("link.blocked")
-                    NavigationLink { LookView() } label: { Label("Look and language", systemImage: "paintpalette") }
+                    NavigationLink { LookView() } label: { SettingLabel("Look and language", icon: "textformat.size", color: .blue) }
                         .accessibilityIdentifier("link.look")
                 }
+
+                SigningSection()
 
                 Section {
                     if let last = model.lastSync {
@@ -104,7 +129,9 @@ struct LinkView: View {
             }
             #endif
             }
-            .navigationTitle("Link")
+            .navigationTitle("Settings and link")
+            .navigationBarTitleDisplayMode(.inline)
+            .backButton(close)
             // REGISTER: the keyboard (carrier codes, proxy address) goes away on a scroll or with Done.
             .scrollDismissesKeyboard(.immediately)
             .toolbar {
@@ -760,7 +787,7 @@ struct PhoneToolsSection: View {
                 }
                 if status.sims.count > 1 {
                     Picker("SIM", selection: Binding(get: { chosenSub ?? -1 }, set: { sub = $0 })) {
-                        ForEach(status.sims) { sim in Text("SIM \(sim.slot + 1) · \(sim.name.uppercased())").tag(sim.sub) }
+                        ForEach(status.sims) { sim in Text("SIM \(sim.slot + 1) · \(sim.shortTitle)").tag(sim.sub) }
                     }
                 }
                 if model.ussdPending {
@@ -774,7 +801,7 @@ struct PhoneToolsSection: View {
                 Toggle(isOn: Binding(get: { model.finding }, set: { model.setFinding($0) })) {
                     Label("Find phone", systemImage: "bell.and.waves.left.and.right")
                 }
-                .tint(Look.on).disabled(!model.linkState.isConnected)
+                .disabled(!model.linkState.isConnected)
             }
             if tools.ringer == true, let mode = status.ringer {
                 Picker(selection: Binding(get: { mode }, set: { model.setRinger($0) })) {
@@ -815,7 +842,6 @@ struct NetToggle: View {
                 Image(systemName: icon)
             }
         }
-        .tint(Look.on)
         .disabled(value == nil || model.netPending != nil || !model.linkState.isConnected)
     }
 }
@@ -1232,14 +1258,13 @@ struct PhoneDetailsView: View {
         List {
             if let s = model.status {
                 Section("Phone") {
-                    LabeledContent("Battery", value: "\(s.battery)%" + (s.charging ? " ⚡︎" : ""))
+                    LabeledContent("Battery", value: Fa.percent(s.battery) + (s.charging ? " ⚡︎" : ""))
                     ForEach(s.sims) { sim in
                         LabeledContent {
-                            HStack(spacing: 6) { SimStatus(sim: sim, showName: false); Text(sim.carrier.uppercased()) }
+                            HStack(spacing: 6) { SimStatus(sim: sim, showName: false); Text(verbatim: sim.shortTitle) }
                         } label: {
                             // The carrier stands at the end of the row: the SIM's name only when it says something else.
-                            if sim.name.isEmpty || sim.name.uppercased() == sim.carrier.uppercased() { Text("SIM \(sim.slot + 1)") }
-                            else { Text("SIM \(sim.slot + 1) · \(sim.name.uppercased())") }
+                            Text("SIM \(sim.slot + 1)")
                         }
                     }
                     LabeledContent("Default phone app", value: s.dialer ? String(localized: "Tether") : String(localized: "Not set"))
@@ -1252,7 +1277,7 @@ struct PhoneDetailsView: View {
                     if s.sims.count > 1, let current = model.net?.dataSub {
                         Picker(selection: Binding(get: { current }, set: { model.setDataSim($0) })) {
                             ForEach(s.sims) { sim in
-                                Text("SIM \(sim.slot + 1) · \(sim.name.uppercased())").tag(sim.sub)
+                                Text("SIM \(sim.slot + 1) · \(sim.shortTitle)").tag(sim.sub)
                             }
                         } label: {
                             Label {
@@ -1282,7 +1307,7 @@ struct PhoneDetailsView: View {
                             } label: {
                                 Label {
                                     HStack(spacing: 8) {
-                                        Text("Network · \(sim.name.uppercased())")
+                                        Text("Network · \(sim.shortTitle)")
                                         if model.netPending == "rat\(sim.slot)" { ProgressView().controlSize(.small) }
                                     }
                                 } icon: { Image(systemName: "cellularbars") }
@@ -1341,7 +1366,7 @@ struct PhoneDetailsView: View {
                         }
                     } else if CallAudioRows.showsMicToggle(s), let on = s.helper.micMute {
                         Toggle("Mute the Android phone's microphone", isOn: Binding(get: { on }, set: { model.setPhoneMicMute($0) }))
-                            .tint(Look.on).disabled(!model.linkState.isConnected)
+                            .disabled(!model.linkState.isConnected)
                     }
                     let micWarning = CallAudioRows.micWarning(denied: CallAudioRows.microphoneDenied(), last: model.micWarning)
                     if let u = s.helper.uplink {
@@ -1413,37 +1438,35 @@ struct LookView: View {
     }
 }
 
-/// Mobile data and the hotspot as two tiles, blue while on.
-struct NetTiles: View {
+/// A settings row's name with its sign on a coloured square, as in the iPhone's Settings.
+struct SettingLabel: View {
+    let title: LocalizedStringKey
+    let icon: String
+    let color: Color
+    init(_ title: LocalizedStringKey, icon: String, color: Color) { self.title = title; self.icon = icon; self.color = color }
+
+    var body: some View {
+        Label { Text(title) } icon: {
+            Image(systemName: icon).font(.system(size: 15, weight: .medium)).foregroundStyle(.white)
+                .frame(width: 29, height: 29).background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+    }
+}
+
+/// Mobile data or the hotspot of the Android phone, as a switch.
+struct NetRow: View {
     @Environment(\.appModel) private var model
+    let title: LocalizedStringKey
+    let icon: String
+    let what: String
+    let value: Bool?
     var body: some View { WithPerceptionTracking { bodyContent } }
 
     @ViewBuilder private var bodyContent: some View {
-        HStack(spacing: 10) {
-            tile("Mobile data", icon: "cellularbars", what: "data", value: model.net?.data)
-            if model.net?.can?.hotspot != false { tile("Wi-Fi hotspot", icon: "personalhotspot", what: "hotspot", value: model.net?.hotspot) }
+        Toggle(isOn: Binding(get: { value == true }, set: { model.setNet(what, on: $0) })) {
+            HStack { SettingLabel(title, icon: icon, color: .green); if model.netPending == what { Spacer(); ProgressView() } }
         }
-    }
-
-    private func tile(_ title: LocalizedStringKey, icon: String, what: String, value: Bool?) -> some View {
-        let on = value == true
-        return Button { if let value { model.setNet(what, on: !value) } } label: {
-            HStack(spacing: 12) {
-                if model.netPending == what { ProgressView().frame(width: 28) }
-                else { Image(systemName: icon).font(.system(size: 20, weight: .semibold)).frame(width: 28) }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.v(.subheadline).weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(value == nil ? "…" : on ? "On" : "Off").font(.v(.footnote))
-                }
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(on ? Look.onAccent : Look.ink)
-            .padding(.horizontal, 16).frame(minHeight: 72)
-            .background(on ? Look.accent : Look.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        }
-        .buttonStyle(.plain)
         .disabled(value == nil || model.netPending != nil || !model.linkState.isConnected)
-        .accessibilityAddTraits(on ? [.isSelected] : [])
         .accessibilityIdentifier("link.tile.\(what)")
     }
 }

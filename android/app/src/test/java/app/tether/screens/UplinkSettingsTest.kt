@@ -1,5 +1,6 @@
 package app.tether.screens
 
+import app.tether.helper.LocalMutes.Memory
 import android.view.View
 import android.widget.RadioButton
 import app.tether.R
@@ -19,6 +20,22 @@ class UplinkSettingsTest {
     private val preference get() = app.hub.uplinkPreference
 
     @Before fun setUp() = Screens.fresh()
+
+    @Test fun aFailedMuteCheckDoesNotLeaveBothMicsOpenOnAnotherRoute() {
+        val audio = app.hub.audio
+        preference.select(Method.TELEPHONY_TX)
+        audio.remember(Memory.BREAKS_UPLINK)
+        assertEquals(Memory.BREAKS_UPLINK, audio.memory())
+        preference.select(Method.INTERCEPT)
+        assertEquals(null, audio.memory())
+        audio.remember(Memory.OK)
+        preference.select(Method.TELEPHONY_TX)
+        assertEquals(Memory.BREAKS_UPLINK, audio.memory())
+        assertEquals(Memory.OK, audio.memory("intercept"))
+        audio.setMic(audio.mic)
+        assertEquals(null, audio.memory())
+        assertEquals(null, audio.memory("intercept"))
+    }
 
     @Test fun manualChoiceSurvivesASelfTest() {
         app.prefs.edit().putString("inject", "intercept").apply()

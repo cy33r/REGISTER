@@ -220,6 +220,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
             if let thread = info["thread"] as? Int64 {
                 Task { @MainActor in Router.shared.open(thread: thread) }
             }
+            if let page = info["page"] as? String { Task { @MainActor in Router.shared.page = Router.Page(rawValue: page) } }
         default:
             break
         }

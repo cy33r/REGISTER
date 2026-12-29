@@ -375,4 +375,18 @@
     <string name="fix_title">CALL AUDIO FIX (ROOT)</string>
     <string name="mic_auto_android">ON SAMSUNG PHONES WITH THIS CHIP REGISTER MUTES THIS PHONE\'S MICROPHONE WITH ANDROID\'S OWN MUTE WHILE YOUR VOICE GOES IN THROUGH THE IN-CALL MUSIC PATH, AND CHECKS DURING THE CALL THAT YOUR VOICE STILL GETS THROUGH (IF NOT, IT TURNS THE MUTE OFF AND REMEMBERS THAT).</string>
     <string name="mic_auto_codec">ANDROID\'S REDIRECT MODE DOES NOT WORK ON THIS PHONE: REGISTER SWITCHES THIS PHONE\'S MICROPHONES OFF IN ITS AUDIO CHIP INSTEAD (ROOT), WHICH KEEPS YOUR VOICE IN THE CALL.</string>
+    <string name="dialer_all">ALL</string>
+    <string name="dialer_missed">MISSED</string>
+    <string name="dialer_search">SEARCH NAME OR NUMBER</string>
+    <string name="adb_revoked">ANDROID NO LONGER ACCEPTS THIS PAIRING. PAIR AGAIN SO CALL AUDIO WORKS.</string>
+    <string name="share_target">SEND TO IPHONE</string>
+    <string name="share_channel">FILE SHARING</string>
+    <string name="share_no_iphone">THE IPHONE IS NOT CONNECTED.</string>
+    <string name="share_unreadable">THIS IS NOT A FILE, OR IT COULD NOT BE READ.</string>
+    <string name="share_too_big">THE FILE MUST BE UNDER 10 MB.</string>
+    <string name="share_started">SENDING TO THE IPHONE.</string>
+    <string name="share_sending">SENDING %1$s</string>
+    <string name="share_sent">%1$s IS ON THE IPHONE</string>
+    <string name="share_received">%1$s CAME FROM THE IPHONE (DOWNLOADS › REGISTER)</string>
+    <string name="share_failed">%1$s WAS NOT SENT</string>
 </resources>

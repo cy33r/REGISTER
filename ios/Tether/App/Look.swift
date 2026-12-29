@@ -26,21 +26,13 @@ enum Look {
     static let paste = Color(.systemGray)
 
     /// Behind a contact's initials.
-    static let avatar = LinearGradient(colors: [Color(red: 0.65, green: 0.68, blue: 0.75), Color(red: 0.50, green: 0.53, blue: 0.60)],
+    static let avatar = LinearGradient(colors: [Color(red: 0.34, green: 0.33, blue: 0.44), Color(red: 0.24, green: 0.21, blue: 0.36)],
                                        startPoint: .top, endPoint: .bottom)
 
-    /// Digits as the reader's language writes them (keys only; numbers themselves keep their own digits).
-    static func digit(_ d: String) -> String {
-        guard AppLang.isFa, let v = d.unicodeScalars.first?.value, d.count == 1, (48...57).contains(v) else { return d }
-        return String(UnicodeScalar(v - 48 + 0x06F0)!)
-    }
-
-    /// The letters under a digit: the ones that spell a contact's name on the keypad (KeypadMatch).
+    /// The letters under a digit, as on the iPhone's keypad in every language. (Persian names are found by the keys their
+    /// letters stand on as well: KeypadMatch.)
     static func letters(_ d: String) -> String {
-        let fa = ["2": "ب پ ت ث", "3": "ا", "4": "س ش ص ض", "5": "د ذ ر ز ژ", "6": "ج چ ح خ", "7": "ن و ه ی", "8": "ف ق ک گ ل م", "9": "ط ظ ع غ"]
-        let en = ["2": "ABC", "3": "DEF", "4": "GHI", "5": "JKL", "6": "MNO", "7": "PQRS", "8": "TUV", "9": "WXYZ"]
-        if d == "0" { return "+" }
-        return (AppLang.isFa ? fa : en)[d] ?? " "
+        ["2": "ABC", "3": "DEF", "4": "GHI", "5": "JKL", "6": "MNO", "7": "PQRS", "8": "TUV", "9": "WXYZ", "0": "+"][d] ?? " "
     }
 }
 
@@ -60,8 +52,8 @@ struct KeyFace: View {
         case "#": Image(systemName: "number").font(.system(size: size * 0.76, weight: .regular))
         default:
             VStack(spacing: 0) {
-                Text(verbatim: Look.digit(key)).font(.system(size: size, weight: .regular))
-                Text(verbatim: Look.letters(key)).font(.system(size: size * 0.29, weight: .semibold))
+                Text(verbatim: key).font(.system(size: size, weight: .regular))
+                Text(verbatim: Look.letters(key)).font(.system(size: size * 0.29, weight: .bold)).tracking(key == "0" ? 0 : 2)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.horizontal, 7)

@@ -90,7 +90,16 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
         val legacy = prefs?.getBoolean(PREF_LEGACY, false) ?: false
         val port = prefs?.getInt(PREF_LEGACY_PORT, ConnectOrder.DEFAULT_LEGACY_PORT) ?: ConnectOrder.DEFAULT_LEGACY_PORT
         val how = connectInOrder(object : AdbEndpoints {
-            override fun connectTls() = autoConnect(ctx, 10_000)
+            override fun connectTls(): Boolean = try {
+                autoConnect(ctx, 10_000).also { connected ->
+                    if (connected && prefs?.getBoolean(PREF_PAIRING_REJECTED, false) == true)
+                        prefs.edit().remove(PREF_PAIRING_REJECTED).apply()
+                }
+            } catch (e: io.github.muntashirakon.adb.AdbPairingRequiredException) {
+                // Keep automatic retries enabled, but stop showing a revoked pairing as healthy.
+                prefs?.edit()?.putBoolean(PREF_PAIRING_REJECTED, true)?.apply()
+                throw e
+            }
             override fun connectLegacy(port: Int) = connect("127.0.0.1", port)
         }, ConnectOrder.tlsSupported(Build.VERSION.SDK_INT), legacy, port) { Log.i(TAG, it) }
         if (how == "legacy") Log.i(TAG, "adb connected over TCP mode on port $port")
@@ -129,6 +138,7 @@ class Adb private constructor(private val ctx: Context) : AbsAdbConnectionManage
     companion object {
         const val TAG = "Tether"
         /** Opt-in legacy TCP adb (`adb tcpip`): the setting and its port (default 5555). */
+        const val PREF_PAIRING_REJECTED = "adb_pairing_rejected"
         const val PREF_LEGACY = "adb_legacy"
         const val PREF_LEGACY_PORT = "adb_legacy_port"
         @Volatile private var instance: Adb? = null

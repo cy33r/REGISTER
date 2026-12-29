@@ -16,6 +16,12 @@ import android.provider.ContactsContract.RawContacts
 import android.util.Base64
 import android.util.Log
 import app.tether.core.Contact
+import app.tether.core.ContactMore
+import android.provider.ContactsContract.CommonDataKinds.Event
+import android.provider.ContactsContract.CommonDataKinds.Note
+import android.provider.ContactsContract.CommonDataKinds.Organization
+import android.provider.ContactsContract.CommonDataKinds.Photo
+import android.provider.ContactsContract.CommonDataKinds.StructuredPostal
 import java.io.ByteArrayOutputStream
 import java.security.MessageDigest
 import app.tether.core.Phone as PhoneEntry
@@ -26,6 +32,7 @@ class ContactsRepo(private val ctx: Context) {
     /** Hash of every raw contact's (id, version), or null if the provider could not be read. */
     fun version(): String? {
         val md = MessageDigest.getInstance("SHA-1")
+        md.update("more".toByteArray())   // REGISTER 1.8: the details come too: every client fetches the contacts once more
         try {
             cr.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID, RawContacts.VERSION),
                 "${RawContacts.DELETED} = 0", null, RawContacts._ID)?.use { c ->
@@ -65,9 +72,66 @@ class ContactsRepo(private val ctx: Context) {
         } catch (e: RuntimeException) {
             return null
         }
+        val more = details()
         return byId.values.map { b ->
-            Contact(b.id, b.name, b.phones, b.emails, if (withPhotos) b.photo?.let(::thumbnail) else null, b.starred)
+            Contact(b.id, b.name, b.phones, b.emails, if (withPhotos) b.photo?.let(::thumbnail) else null, b.starred, more[b.id])
         }
+    }
+
+    private val moreTypes = arrayOf(StructuredName.CONTENT_ITEM_TYPE, Organization.CONTENT_ITEM_TYPE, StructuredPostal.CONTENT_ITEM_TYPE,
+        Event.CONTENT_ITEM_TYPE, Note.CONTENT_ITEM_TYPE)
+
+    private fun joined(vararg parts: String?) = parts.filterNot { it.isNullOrBlank() }.joinToString(" ").ifEmpty { null }
+
+    /** The first of each detail per contact; none at all when they cannot be read. */
+    private fun details(): Map<Long, ContactMore> {
+        val out = HashMap<Long, ContactMore>()
+        try {
+            cr.query(Data.CONTENT_URI, arrayOf(Data.CONTACT_ID, Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3, Data.DATA4, Data.DATA5, Data.DATA6),
+                "${Data.MIMETYPE} IN (?, ?, ?, ?, ?)", moreTypes, Data._ID)?.use { c ->
+                while (c.moveToNext()) {
+                    val v = c.getString(2)?.takeIf { it.isNotBlank() }?.take(1000)
+                    val m = out[c.getLong(0)] ?: ContactMore()
+                    out[c.getLong(0)] = when (c.getString(1)) {
+                        StructuredName.CONTENT_ITEM_TYPE -> if (m.first != null || m.last != null) m else
+                            // Title, middle name and suffix stay with the part they stand next to (the form has two fields).
+                            m.copy(first = joined(c.getString(5), c.getString(3), c.getString(6)), last = joined(c.getString(4), c.getString(7)))
+                        Organization.CONTENT_ITEM_TYPE -> m.copy(company = m.company ?: v)
+                        StructuredPostal.CONTENT_ITEM_TYPE -> m.copy(address = m.address ?: v)
+                        Event.CONTENT_ITEM_TYPE -> if (c.getInt(3) == Event.TYPE_BIRTHDAY) m.copy(birthday = m.birthday ?: v?.take(10)) else m
+                        else -> m.copy(note = m.note ?: v)
+                    }
+                }
+            }
+        } catch (e: RuntimeException) {
+            return emptyMap()
+        }
+        return out
+    }
+
+    /** The writes for [m]'s fields: [raw] null for a contact being made in this batch, else its writable parts ([raws]). */
+    private fun detailOps(m: ContactMore, raw: Long?, raws: List<Long>): List<ContentProviderOperation> {
+        val ops = ArrayList<ContentProviderOperation>()
+        fun put(mime: String, wipe: String?, values: Map<String, Any>?) {
+            if (raw != null) ops.add(ContentProviderOperation.newDelete(Data.CONTENT_URI)
+                .withSelection("${Data.RAW_CONTACT_ID} IN (${raws.joinToString(",")}) AND ${Data.MIMETYPE} = ?" + (wipe?.let { " AND $it" } ?: ""), arrayOf(mime)).build())
+            if (values != null) ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI)
+                .apply { if (raw != null) withValue(Data.RAW_CONTACT_ID, raw) else withValueBackReference(Data.RAW_CONTACT_ID, 0) }
+                .withValue(Data.MIMETYPE, mime).apply { values.forEach { (k, v) -> withValue(k, v) } }.build())
+        }
+        fun text(v: String, column: String, extra: Map<String, Any> = emptyMap()) = v.trim().takeIf { it.isNotEmpty() }?.let { mapOf<String, Any>(column to it) + extra }
+        m.company?.let { put(Organization.CONTENT_ITEM_TYPE, null, text(it, Organization.COMPANY)) }
+        m.address?.let { put(StructuredPostal.CONTENT_ITEM_TYPE, null, text(it, StructuredPostal.FORMATTED_ADDRESS, mapOf(StructuredPostal.TYPE to StructuredPostal.TYPE_HOME))) }
+        m.birthday?.let { put(Event.CONTENT_ITEM_TYPE, "${Event.TYPE} = ${Event.TYPE_BIRTHDAY}", text(it, Event.START_DATE, mapOf(Event.TYPE to Event.TYPE_BIRTHDAY))) }
+        m.note?.let { put(Note.CONTENT_ITEM_TYPE, null, text(it, Note.NOTE)) }
+        m.pic?.let { p -> put(Photo.CONTENT_ITEM_TYPE, null, runCatching { Base64.decode(p, Base64.DEFAULT) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { mapOf<String, Any>(Photo.PHOTO to it) }) }
+        return ops
+    }
+
+    /** The name's row: its two parts as they were typed, else one text Android splits itself. */
+    private fun ContentProviderOperation.Builder.name(name: String, m: ContactMore?) = apply {
+        if (m?.first.isNullOrBlank() && m?.last.isNullOrBlank()) withValue(StructuredName.DISPLAY_NAME, name)
+        else { withValue(StructuredName.GIVEN_NAME, m?.first?.trim()); withValue(StructuredName.FAMILY_NAME, m?.last?.trim()) }
     }
 
     private class Builder(val id: Long, val name: String, val starred: Boolean, val photo: String?) {
@@ -114,18 +178,19 @@ class ContactsRepo(private val ctx: Context) {
     }
 
     /** Inserts a device-local contact. Never modifies existing ones. */
-    fun add(name: String, phones: List<PhoneEntry>, emails: List<String>, dryRun: Boolean = false): Long {
+    fun add(name: String, phones: List<PhoneEntry>, emails: List<String>, dryRun: Boolean = false, more: ContactMore? = null): Long {
         val ops = ArrayList<ContentProviderOperation>()
         ops.add(ContentProviderOperation.newInsert(RawContacts.CONTENT_URI)
             .withValue(RawContacts.ACCOUNT_TYPE, null).withValue(RawContacts.ACCOUNT_NAME, null).build())
         ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID, 0)
-            .withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME, name).build())
+            .withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE).name(name, more).build())
         for (p in phones) { val k = PhoneLabels.forNew(p.type, p.label)
             ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID, 0)
                 .withValue(Data.MIMETYPE, Phone.CONTENT_ITEM_TYPE).withValue(Phone.NUMBER, p.n).withValue(Phone.TYPE, k.type)
                 .withValue(Phone.LABEL, k.label).build()) }
         for (e in emails) ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValueBackReference(Data.RAW_CONTACT_ID, 0)
             .withValue(Data.MIMETYPE, Email.CONTENT_ITEM_TYPE).withValue(Email.ADDRESS, e).withValue(Email.TYPE, Email.TYPE_HOME).build())
+        more?.let { ops.addAll(detailOps(it, null, emptyList())) }
         if (dryRun) return -ops.size.toLong()
         val res = cr.applyBatch(ContactsContract.AUTHORITY, ops)
         val rawId = res[0].uri?.lastPathSegment?.toLongOrNull() ?: return -1
@@ -140,7 +205,7 @@ class ContactsRepo(private val ctx: Context) {
      * A contact can be made of several raw contacts (phone, Google, WhatsApp…). Only the writable ones are
      * touched; the new numbers go into the first of them. Returns null on success, otherwise the reason.
      */
-    fun update(contactId: Long, name: String, phones: List<PhoneEntry>, emails: List<String>, dryRun: Boolean = false): String? {
+    fun update(contactId: Long, name: String, phones: List<PhoneEntry>, emails: List<String>, dryRun: Boolean = false, more: ContactMore? = null): String? {
         if (contactId < 0 || name.isBlank()) return "missing contact or name"
         val raws = ArrayList<Long>()
         cr.query(RawContacts.CONTENT_URI, arrayOf(RawContacts._ID),
@@ -154,7 +219,8 @@ class ContactsRepo(private val ctx: Context) {
         ops.add(ContentProviderOperation.newDelete(Data.CONTENT_URI)
             .withSelection("${Data.RAW_CONTACT_ID} = ? AND ${Data.MIMETYPE} = ?", arrayOf(primary.toString(), StructuredName.CONTENT_ITEM_TYPE)).build())
         ops.add(ContentProviderOperation.newInsert(Data.CONTENT_URI).withValue(Data.RAW_CONTACT_ID, primary)
-            .withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE).withValue(StructuredName.DISPLAY_NAME, name).build())
+            .withValue(Data.MIMETYPE, StructuredName.CONTENT_ITEM_TYPE).name(name, more).build())
+        more?.let { ops.addAll(detailOps(it, primary, raws)) }
         // Phones and e-mails: touch only what changed. A row that stays keeps its raw contact (Google, phone…), its
         // type and its custom label; a removed one is deleted where it lives; a new one goes into the primary.
         data class Row(val id: Long, val mime: String, val value: String, val type: Int, val label: String?)

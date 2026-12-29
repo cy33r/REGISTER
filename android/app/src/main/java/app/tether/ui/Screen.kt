@@ -307,7 +307,10 @@ abstract class Screen : Activity() {
 
     protected fun helperRunning() = app.hub.audio.helperStatus().optString("state") == "running"
 
-    protected fun wirelessDebuggingDone() = Adb.hasSecureSettings(this) && app.prefs.getBoolean("adb_paired", false)
+    // A pairing Android no longer accepts needs pairing again, not another trip through the whole setup.
+    protected fun wirelessSetupCompleted() = Adb.hasSecureSettings(this) && app.prefs.getBoolean("adb_paired", false)
+
+    protected fun wirelessDebuggingDone() = wirelessSetupCompleted() && !app.prefs.getBoolean(Adb.PREF_PAIRING_REJECTED, false)
 
     protected fun tcpDebuggingOn() = app.prefs.getBoolean(Adb.PREF_LEGACY, false)
 

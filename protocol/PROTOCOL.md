@@ -223,8 +223,8 @@ numbers are as stored on the Android phone.
 | `sms.unschedule` | C→P | `{id}` → `sms.scheduled` (as above): the text is no longer sent |
 | `contacts.batch` | P→C | `{items:[Contact], more, version, full}`. A full snapshot is sent only after the contact version and list are read successfully. |
 | `contact.star` | C→P | `{id, on}`: Favourites (the contact's starred flag) → `contact.result`; the contacts version changes |
-| `contact.add` | C→P | `{name, phones:[{n, type, label?}], emails:[...]}` → `contact.result` `{ok, id?, err?}` (`label`: a custom kind such as "Satellite", stored as Android's custom type) |
-| `contact.update` | C→P | `{id, name, phones:[{n, type, label?}], emails:[...]}`: replaces the contact's name, numbers and e-mail addresses → `contact.result` `{ok, id?, err?}`; the contacts version changes. Per number: a `label` sets the custom kind, `""` clears it (the number takes `type`), no `label` keeps an existing custom kind unless `type` changed (older clients never send labels) |
+| `contact.add` | C→P | `{name, phones:[{n, type, label?}], emails:[...], more?}` → `contact.result` `{ok, id?, err?}` (`label`: a custom kind such as "Satellite", stored as Android's custom type) |
+| `contact.update` | C→P | `{id, name, phones:[{n, type, label?}], emails:[...], more?}` (`more`: `{first?, last?, company?, address?, birthday?, note?, pic?}`, an empty text clears the field, an absent one stays; contacts in `contacts.batch` carry it too, without `pic`): replaces the contact's name, numbers and e-mail addresses → `contact.result` `{ok, id?, err?}`; the contacts version changes. Per number: a `label` sets the custom kind, `""` clears it (the number takes `type`), no `label` keeps an existing custom kind unless `type` changed (older clients never send labels) |
 | `calls.batch` | P→C | `{items:[CallEntry], more}` |
 | `call.state` | P→C | `Call` |
 | `call.list` | P→C | `{calls:[Call]}` (sent after every handshake) |

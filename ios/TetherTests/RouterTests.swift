@@ -38,7 +38,7 @@ final class RouterTests: XCTestCase {
         let code = pairingCode()
         r.open(url: URL(string: code.link)!)
         XCTAssertEqual(r.pairRequest?.code, code)
-        XCTAssertEqual(r.tab, .link)
+        XCTAssertEqual(r.page, .settings)
         XCTAssertNil(r.dialRequest)
         XCTAssertFalse(AppModel.shared.isPaired)
     }
@@ -49,7 +49,7 @@ final class RouterTests: XCTestCase {
         AppModel.shared.lastError = nil
         r.open(url: URL(string: "tether://pair?c=abc")!)
         XCTAssertNil(r.pairRequest)
-        XCTAssertEqual(r.tab, .link)
+        XCTAssertEqual(r.page, .settings)
         XCTAssertNotNil(AppModel.shared.lastError)
         AppModel.shared.lastError = nil
     }

@@ -375,4 +375,18 @@
     <string name="fix_title">اصلاح صدای تماس (روت)</string>
     <string name="mic_auto_android">روی گوشی‌های سامسونگ با این تراشه، REGISTER میکروفون این گوشی را با بی‌صدا کردن خودِ اندروید بی‌صدا می‌کند، تا وقتی صدای شما از مسیر in-call music وارد تماس می‌شود، و در طول تماس بررسی می‌کند که صدای شما همچنان برسد (اگر نرسید، بی‌صدا را خاموش می‌کند و این را به خاطر می‌سپارد).</string>
     <string name="mic_auto_codec">حالت «هدایت تماس» اندروید روی این گوشی کار نمی‌کند: REGISTER به جای آن میکروفون‌های این گوشی را در تراشهٔ صدای آن خاموش می‌کند (روت)، و صدای شما در تماس می‌ماند.</string>
+    <string name="dialer_all">همه</string>
+    <string name="dialer_missed">بی‌پاسخ</string>
+    <string name="dialer_search">جستجوی نام یا شماره</string>
+    <string name="adb_revoked">اندروید این جفت‌سازی را دیگر نمی‌پذیرد. یک بار دیگر جفت کنید تا صدای تماس کار کند.</string>
+    <string name="share_target">فرستادن به آیفون</string>
+    <string name="share_channel">فرستادن فایل</string>
+    <string name="share_no_iphone">آیفون وصل نیست.</string>
+    <string name="share_unreadable">این مورد فایل نیست یا خوانده نشد.</string>
+    <string name="share_too_big">فایل باید کمتر از ۱۰ مگابایت باشد.</string>
+    <string name="share_started">فرستادن به آیفون شروع شد.</string>
+    <string name="share_sending">در حال فرستادن %1$s</string>
+    <string name="share_sent">%1$s به آیفون رسید</string>
+    <string name="share_received">%1$s از آیفون رسید (دانلودها › REGISTER)</string>
+    <string name="share_failed">%1$s فرستاده نشد</string>
 </resources>

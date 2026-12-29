@@ -41,7 +41,7 @@ jobs:
 
   iphone:
     name: iPhone
-    runs-on: macos-26   # 1.6.0 tries another pool than 1.5.0 (macos-15-intel): whichever Mac comes first checks the code
+    runs-on: macos-15-intel   # the pool the releases are built on; the arm64 Macs of macos-26 were not to be had for hours
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -50,8 +50,10 @@ jobs:
       # REGISTER: the shared logic the iPhone app relies on (conversations per person, one-time codes, message bodies).
       - name: TetherCore tests
         working-directory: ios/TetherCore
-        run: swift test --filter 'RegisterExtrasTests|KeypadMatchTests|SharedThreadsTests|OneTimeCodeTests|MessageBodiesTests|ContractTests'
+        run: swift test --filter 'RegisterExtrasTests|KeypadMatchTests|ShareExtensionTests|SharedThreadsTests|OneTimeCodeTests|MessageBodiesTests|ContractTests'
+      # Also after a failed test: one wait for a Mac shows everything that is wrong.
       - name: iPhone app build (Release, unsigned)
+        if: ${{ !cancelled() }}
         working-directory: ios
         run: >
           xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Release -destination 'generic/platform=iOS'
@@ -59,6 +61,7 @@ jobs:
       # The release IPA is built with the newest Xcode on the runner (release.yml); the steps around this one use the
       # runner's default Xcode (an older SDK), so the app is checked with both.
       - name: iPhone app build with the newest Xcode (Release, unsigned)
+        if: ${{ !cancelled() }}
         working-directory: ios
         run: |
           x=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)

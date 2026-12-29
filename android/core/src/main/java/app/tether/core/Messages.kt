@@ -94,14 +94,35 @@ data class Phone(val n: String, val type: String, val label: String? = null) {
     fun json(): JSONObject = JSONObject().put("n", n).put("type", type).apply { label?.let { put("label", it) } }
 }
 
+/**
+ * REGISTER: the rest of a contact's form: names apart, company, address, birthday (yyyy-MM-dd or --MM-dd) and note. In
+ * `contact.add` / `contact.update` an empty text clears its field and an absent one stays; [pic] (Base64 JPEG) is a new
+ * picture, "" takes it away.
+ */
+data class ContactMore(val first: String? = null, val last: String? = null, val company: String? = null, val address: String? = null,
+                       val birthday: String? = null, val note: String? = null, val pic: String? = null) {
+    val isEmpty get() = listOf(first, last, company, address, birthday, note, pic).all { it == null }
+    fun json(): JSONObject = JSONObject().apply {
+        for ((k, v) in listOf("first" to first, "last" to last, "company" to company, "address" to address, "birthday" to birthday, "note" to note, "pic" to pic))
+            v?.let { put(k, it) }
+    }
+
+    companion object {
+        fun of(o: JSONObject): ContactMore {
+            fun s(k: String, max: Int = 2000) = if (o.has(k)) o.optString(k).take(max) else null
+            return ContactMore(s("first", 200), s("last", 200), s("company", 200), s("address", 1000), s("birthday", 10), s("note"), s("pic", 60_000))
+        }
+    }
+}
+
 data class Contact(val id: Long, val name: String, val phones: List<Phone>, val emails: List<String>,
-                   val photo: String?, val starred: Boolean) {
+                   val photo: String?, val starred: Boolean, val more: ContactMore? = null) {
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name)
         .put("phones", JSONArray(phones.map { it.json() })).put("emails", JSONArray(emails))
-        .put("starred", starred).apply { photo?.let { put("photo", it) } }
+        .put("starred", starred).apply { photo?.let { put("photo", it) }; more?.takeIf { !it.isEmpty }?.let { put("more", it.json()) } }
 
     /** Rough encoded size, used to keep pages under the record limit. */
-    fun weight() = 80 + name.length * 2 + phones.size * 40 + emails.sumOf { it.length + 4 } + (photo?.length ?: 0)
+    fun weight() = 80 + name.length * 2 + phones.size * 40 + emails.sumOf { it.length + 4 } + (photo?.length ?: 0) + (more?.json()?.toString()?.length ?: 0) * 2
 }
 
 data class CallEntry(val id: Long, val num: String, val name: String?, val date: Long, val dur: Int, val type: Int, val sub: Int?) {

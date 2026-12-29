@@ -12,21 +12,22 @@ struct ContactsView: View {
 
     @ViewBuilder private var bodyContent: some View {
         NavigationStack {
+            let parts = sections
+            ScrollViewReader { proxy in
             List {
-                // Favourites first, as in the Phone app (the Android phone's starred contacts).
-                if search.isEmpty && !model.favourites.isEmpty {
-                    Section("Favourites") {
-                        ForEach(model.favourites) { c in FavouriteRow(contact: c) }
-                    }
-                }
-                // By first letter, names only, as in the iPhone's Contacts.
-                ForEach(sections) { part in
+                // By first letter with the last name bold, as in the iPhone's Contacts.
+                ForEach(parts) { part in
                     Section {
                         ForEach(part.contacts) { c in
-                            NavigationLink { ContactDetailView(contact: c) } label: { Text(c.name).font(.v(.body).weight(.medium)) }
+                            NavigationLink { ContactDetailView(contact: c) } label: { ContactLine(contact: c) }
                                 .accessibilityIdentifier("contact.\(c.id)")
                         }
-                    } header: { Text(verbatim: part.letter) }
+                    } header: { Text(verbatim: part.letter).id(part.id) }
+                }
+            }
+            .overlay(alignment: .trailing) {
+                if search.isEmpty && parts.count > 3 {
+                    LetterIndex(letters: parts.map(\.letter)) { i in proxy.scrollTo(parts[i].id, anchor: .top) }
                 }
             }
             .listStyle(.plain)
@@ -34,10 +35,12 @@ struct ContactsView: View {
             .overlay {
                 if model.data.contacts.isEmpty { EmptyStateView("No contacts", systemImage: "person.crop.circle") }
             }
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search contacts"))
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search"))
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
+            }
             .navigationTitle("Contacts")
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
@@ -48,7 +51,7 @@ struct ContactsView: View {
                     .accessibilityIdentifier("contacts.add")
                 }
             }
-            .sheet(isPresented: $adding) { AddContactView().environment(\.appModel, AppModel.shared).environment(\.router, Router.shared) }
+            .sheet(isPresented: $adding) { ContactForm(contact: nil).environment(\.appModel, AppModel.shared).environment(\.router, Router.shared) }
             .sheet(isPresented: $importing) { ContactImportView().environment(\.appModel, AppModel.shared).environment(\.router, Router.shared) }
             #if DEBUG
             .onAppear { if ProcessInfo.processInfo.arguments.contains("-TetherDemoImport") { importing = true } }   // screenshots
@@ -77,36 +80,47 @@ struct ContactsView: View {
     }
 }
 
-/// A favourite: tap to call (its first number, on the SIM Link › SIM for calls picks), ⓘ for the contact.
-struct FavouriteRow: View {
-    @Environment(\.appModel) private var model
+struct ContactLine: View {
     let contact: Contact
 
-    var body: some View { WithPerceptionTracking { bodyContent } }
+    var body: some View {
+        HStack(spacing: 15) {
+            Avatar(name: contact.name, photo: contact.photo, size: 45)
+            name.lineLimit(1)
+        }
+    }
 
-    @ViewBuilder private var bodyContent: some View {
-        HStack(spacing: 12) {
-            HStack(spacing: 12) {
-                Avatar(name: contact.name, photo: contact.photo, size: 42)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(contact.name)
-                    if let p = contact.phones.first {
-                        Text(LocalizedStringKey(p.type.capitalized)).font(.v(.caption)).foregroundStyle(.secondary)
-                    }
+    /// "Sara **Mohammadi**"; a name Android keeps in one piece is all bold.
+    private var name: Text {
+        guard let first = contact.more?.first, let last = contact.more?.last, contact.name == first + " " + last else { return Text(verbatim: contact.name).bold() }
+        return Text(verbatim: first + " ") + Text(verbatim: last).bold()
+    }
+}
+
+/// The letters at the side of Contacts: a tap or a finger moved over them goes there.
+private struct LetterIndex: View {
+    let letters: [String]
+    let go: (Int) -> Void
+    @State private var last = -1
+
+    var body: some View {
+        GeometryReader { geo in
+            let height = min(CGFloat(letters.count) * 15, geo.size.height - 40)
+            VStack(spacing: 0) {
+                ForEach(Array(letters.enumerated()), id: \.offset) { _, l in
+                    Text(verbatim: l).font(.system(size: 11, weight: .semibold)).minimumScaleFactor(0.4).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                Spacer()
             }
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if let p = contact.phones.first { model.call(p.n, rememberedFor: p.n) }
-            }
-            NavigationLink { ContactDetailView(contact: contact) } label: { Image(systemName: "info.circle") }
-                .buttonStyle(.borderless).fixedSize()
-                .accessibilityIdentifier("favourite.info.\(contact.id)")
+            .foregroundStyle(Look.accent)
+            .frame(width: 20, height: height).contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                let i = min(letters.count - 1, max(0, Int(v.location.y / height * CGFloat(letters.count))))
+                if i != last { last = i; go(i); UISelectionFeedbackGenerator().selectionChanged() }
+            }.onEnded { _ in last = -1 })
+            .frame(maxHeight: .infinity)
         }
-        .swipeActions {
-            Button { model.setStarred(contact.id, false) } label: { Label("Remove", systemImage: "star.slash") }.tint(.orange)
-        }
+        .frame(width: 20)
+        .accessibilityHidden(true)
     }
 }
 
@@ -153,6 +167,14 @@ struct ContactDetailView: View {
                     }
                 }
             }
+            if let m = contact.more, m.company ?? m.address ?? m.birthday ?? m.note != nil {
+                Section {
+                    detail("Company", m.company)
+                    detail("Address", m.address)
+                    detail("Birthday", m.birthday.map(Birthday.shown))
+                    detail("Note", m.note)
+                }
+            }
             if !contact.phones.isEmpty {
                 Section {
                     // Like Contacts: one row for the whole contact (all of its numbers).
@@ -190,7 +212,16 @@ struct ContactDetailView: View {
             }
         }
         .sheet(isPresented: $editing) {
-            EditContactView(contact: contact).environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
+            ContactForm(contact: contact).environment(\.appModel, AppModel.shared).environment(\.router, Router.shared)
+        }
+    }
+
+    @ViewBuilder private func detail(_ title: LocalizedStringKey, _ text: String?) -> some View {
+        if let text {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.v(.caption)).foregroundStyle(.secondary)
+                Text(verbatim: text).textSelection(.enabled)
+            }
         }
     }
 
@@ -199,140 +230,6 @@ struct ContactDetailView: View {
             Router.shared.open(thread: t)
         } else {
             Router.shared.compose(to: number)   // no conversation yet: a new message to this number
-        }
-    }
-}
-
-struct AddContactView: View {
-    @Environment(\.appModel) private var model
-    @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var phone = ""
-    @State private var type = "mobile"
-    @State private var email = ""
-
-    var body: some View { WithPerceptionTracking { bodyContent } }
-
-    @ViewBuilder private var bodyContent: some View {
-        NavigationStack {
-            Form {
-                Section { TextField("Name", text: $name) }
-                Section {
-                    TextField("Phone", text: $phone).keyboardType(.phonePad)
-                    Picker("Type", selection: $type) {
-                        Text("Mobile").tag("mobile"); Text("Home").tag("home"); Text("Work").tag("work"); Text("Other").tag("other")
-                    }
-                    TextField("Email", text: $email).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                }
-                Section { Text("The contact is saved on your Android phone.").font(.v(.footnote)).foregroundStyle(.secondary) }
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .keyboardDoneButton()
-            .navigationTitle("New contact")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        model.addContact(name: name, phones: phone.isEmpty ? [] : [Phone(n: phone, type: type)],
-                                         emails: email.isEmpty ? [] : [email])
-                        dismiss()
-                    }
-                    .disabled(name.isEmpty || (phone.isEmpty && email.isEmpty))
-                }
-            }
-        }
-    }
-}
-
-/// Edit an existing contact, laid out like the iOS Contacts editor: name, then phone and e-mail rows that
-/// can be added, retyped and removed. Saving rewrites the contact on the Android phone.
-struct EditContactView: View {
-    @Environment(\.appModel) private var model
-    @Environment(\.dismiss) private var dismiss
-    let contact: Contact
-
-    /// `label`: the number's custom kind from the Android phone ("Satellite"); kept unless another kind is picked.
-    struct PhoneRow: Identifiable { let id = UUID(); var number: String; var type: String; var label: String? = nil }
-    private struct EmailRow: Identifiable { let id = UUID(); var address: String }
-    @State private var name = ""
-    @State private var phones: [PhoneRow] = []
-    @State private var emails: [EmailRow] = []
-    private let types = ["mobile", "home", "work", "main", "other"]
-
-    /// Picker tag for "keep the custom kind" (never sent: it goes out as type "other" with the label).
-    static let custom = "custom"
-
-    /// What the Android phone stores: a kept custom kind is sent with its label; picking a standard kind for a
-    /// custom one sends an empty label (clears it); otherwise no label (protocol §5 contact.update).
-    static func phone(from row: PhoneRow) -> Phone {
-        let n = row.number.trimmingCharacters(in: .whitespaces)
-        if row.type == custom, let label = row.label { return Phone(n: n, type: "other", label: label) }
-        return Phone(n: n, type: row.type, label: row.label != nil ? "" : nil)
-    }
-
-    var body: some View { WithPerceptionTracking { bodyContent } }
-
-    @ViewBuilder private var bodyContent: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    HStack { Spacer(); Avatar(name: name.isEmpty ? contact.name : name, photo: contact.photo, size: 80); Spacer() }
-                        .listRowBackground(Color.clear)
-                    TextField("Name", text: $name)
-                }
-                Section {
-                    ForEach($phones) { $p in
-                        HStack {
-                            Picker("", selection: $p.type) {
-                                if let label = p.label { Text(verbatim: label).tag(Self.custom) }
-                                ForEach(types, id: \.self) { Text(LocalizedStringKey($0.capitalized)).tag($0) }
-                            }
-                            .labelsHidden().fixedSize()
-                            TextField("Phone", text: $p.number).keyboardType(.phonePad)
-                                .environment(\.layoutDirection, .leftToRight)
-                        }
-                    }
-                    .onDelete { phones.remove(atOffsets: $0) }
-                    Button { phones.append(PhoneRow(number: "", type: "mobile")) } label: {
-                        Label("Add phone", systemImage: "plus.circle.fill")
-                    }
-                }
-                Section {
-                    ForEach($emails) { $e in
-                        TextField("Email", text: $e.address).keyboardType(.emailAddress).textInputAutocapitalization(.never)
-                    }
-                    .onDelete { emails.remove(atOffsets: $0) }
-                    Button { emails.append(EmailRow(address: "")) } label: {
-                        Label("Add email", systemImage: "plus.circle.fill")
-                    }
-                }
-                Section { Text("Changes are saved on your Android phone.").font(.v(.footnote)).foregroundStyle(.secondary) }
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .keyboardDoneButton()
-            .navigationTitle("Edit contact")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") {
-                        let ps = phones.map { Self.phone(from: $0) }.filter { !$0.n.isEmpty }
-                        let es = emails.map { $0.address.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-                        model.updateContact(id: contact.id, name: name.trimmingCharacters(in: .whitespaces), phones: ps, emails: es)
-                        dismiss()
-                    }
-                    .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || !model.linkState.isConnected)
-                }
-            }
-            .onAppear {
-                name = contact.name
-                phones = contact.phones.map { p in
-                    let label = p.label.flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 }
-                    return PhoneRow(number: p.n, type: label != nil ? Self.custom : (types.contains(p.type) ? p.type : "other"), label: label)
-                }
-                emails = contact.emails.map { EmailRow(address: $0) }
-            }
         }
     }
 }

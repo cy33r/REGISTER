@@ -22,6 +22,9 @@ class TetherApp : Application() {
     lateinit var hub: Hub; private set
     /** Texts a client scheduled, sent from here at their time (also without a client). */
     lateinit var scheduled: app.tether.data.ScheduledSms; private set
+    /** REGISTER: the answering machine, and files to and from the iPhone. */
+    val voicemail by lazy { app.tether.telecom.Voicemail(this) }
+    val share by lazy { app.tether.ext.PhoneShare(this) }
     val prefs by lazy { getSharedPreferences("app", Context.MODE_PRIVATE) }
 
     /**

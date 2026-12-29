@@ -20,6 +20,15 @@ import java.io.DataOutputStream
  * payloads an older or broken app may send, and the phone-mic part of START / LOCAL.
  */
 class HelperFramesTest {
+    @Test fun aFallbackChecksItsOwnMuteEvenWhenTheFirstMethodFailed() {
+        val config = MicConfig.of(JSONObject("""{"muteMemory":"muted-locally-fixed","routeMutes":{"telephony_tx":"muted-locally-fixed","intercept":"ok"}}"""))
+        assertEquals(LocalMutes.Memory.BREAKS_UPLINK, config.forRoute("telephony_tx"))
+        assertEquals(LocalMutes.Memory.OK, config.forRoute("intercept"))
+        assertNull(config.forRoute("policy_mix"))
+        assertNull(MicConfig.of(JSONObject("""{"muteMemory":"ok","routeMutes":{}}""")).forRoute("intercept"))
+        assertEquals(LocalMutes.Memory.OK, MicConfig.of(JSONObject("""{"muteMemory":"ok"}""")).forRoute("intercept"))
+    }
+
     private fun bytes(f: DataOutputStream.() -> Unit) = ByteArrayOutputStream().also { DataOutputStream(it).f() }.toByteArray()
     private fun input(b: ByteArray) = DataInputStream(ByteArrayInputStream(b))
 

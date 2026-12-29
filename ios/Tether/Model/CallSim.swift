@@ -93,6 +93,6 @@ extension AppModel {
 
     /// A SIM as the setting and the dialog name it: "SIM 1 · Personal".
     func simLabel(_ sim: SimInfo) -> String {
-        sim.name.isEmpty ? String(localized: "SIM \(sim.slot + 1)") : String(localized: "SIM \(sim.slot + 1) · \(sim.name)")
+        String(localized: "SIM \(sim.slot + 1) · \(sim.shortTitle)")
     }
 }
