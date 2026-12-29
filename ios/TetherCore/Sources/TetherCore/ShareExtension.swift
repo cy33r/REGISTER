@@ -5,6 +5,7 @@ import Foundation
 ///
 /// `.offer` request `{f, name, size, kind, meta?}` → `{f, ok, err?}`; `.part` request `{f, at, d}` (Base64) → `{f, at}`: how
 /// many bytes the receiver has now; `.cancel` `{f}`; `.vm` request `{on?, delay?}` → `{on, delay, greeting, ready}`.
+/// `.wifi` request: a file of any size straight over Wi-Fi (`WifiFile`); the parts are what is left without it.
 /// One file at a time in each direction. Nothing is sent while a call has the link's audio.
 public final class ShareExtension: TetherExtension {
     public struct Meta: Codable, Equatable, Sendable {
@@ -22,6 +23,14 @@ public final class ShareExtension: TetherExtension {
     struct Part: Codable { var f: String; var at: Int; var d: String }
     struct PartReply: Codable { var f: String; var at: Int }
     struct Cancel: Codable { var f: String }
+    /// `dir` "up" (from this iPhone: the answer says where) or "down" (the Android phone says where; `ok` = connected).
+    public struct Wifi: Codable, Equatable, Sendable {
+        public var f: String; public var name: String?; public var size: Int?; public var dir: String?
+        public var ok: Bool?; public var addrs: [String]?; public var port: Int?; public var key: Data?
+        public init(f: String, name: String? = nil, size: Int? = nil, dir: String? = nil, ok: Bool? = nil) {
+            self.f = f; self.name = name; self.size = size; self.dir = dir; self.ok = ok
+        }
+    }
     public struct Voicemail: Codable, Equatable, Sendable {
         public var on: Bool?; public var delay: Int?
         /// Answers only: a greeting is there, and the phone's call audio is ready.
@@ -30,7 +39,7 @@ public final class ShareExtension: TetherExtension {
     }
 
     public static let shareID = "x.register.share"
-    static let offer = shareID + ".offer", part = shareID + ".part", cancel = shareID + ".cancel", vm = shareID + ".vm"
+    static let offer = shareID + ".offer", part = shareID + ".part", cancel = shareID + ".cancel", vm = shareID + ".vm", wifi = shareID + ".wifi"
     public static let maxSize = 10 * 1024 * 1024
     /// Raw bytes of one part: under the 16 KB an extension message may have.
     static let partBytes = 9_000, window = 3
@@ -43,7 +52,7 @@ public final class ShareExtension: TetherExtension {
     }
 
     public let id = ShareExtension.shareID
-    public let types: Set<String> = [ShareExtension.offer, ShareExtension.part, ShareExtension.cancel, ShareExtension.vm]
+    public let types: Set<String> = [ShareExtension.offer, ShareExtension.part, ShareExtension.cancel, ShareExtension.vm, ShareExtension.wifi]
 
     /// Nil to take an offer, else why not.
     public var accepts: (Offer) -> String? = { _ in nil }
@@ -52,16 +61,27 @@ public final class ShareExtension: TetherExtension {
     public var progress: (Offer, Int, String?) -> Void = { _, _, _ in }
     public var voicemail: (Voicemail) -> Void = { _ in }
     public var linked: (Bool) -> Void = { _ in }
+    /// The Android phone has a file on Wi-Fi: answer once.
+    public var onWifi: (Wifi, @escaping (Wifi) -> Void) -> Void = { w, answer in answer(Wifi(f: w.f, ok: false)) }
 
     private let clock: () -> TimeInterval
     private var session: ExtensionSession?
     private var queue: [Out] = []
     private var incoming: (o: Offer, data: Data)?
+    private var asked: [Int: (Wifi?) -> Void] = [:]
 
     public init(clock: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) { self.clock = clock }
 
     public var isLinked: Bool { session != nil }
     public var busy: Bool { !queue.isEmpty }
+    /// A call has the link's audio: files wait.
+    public var resting: Bool { session?.inCall == true }
+
+    /// Asks the Android phone where a file can go straight over Wi-Fi; nil: it cannot (an older build), or it went.
+    public func askWifi(_ w: Wifi, answer: @escaping (Wifi?) -> Void) {
+        guard let id = session?.request(Self.wifi, w) else { answer(nil); return }
+        asked[id] = answer
+    }
 
     /// Queued; goes out now or once the Android phone is back.
     public func send(_ o: Offer, _ bytes: Data) {
@@ -89,7 +109,7 @@ public final class ShareExtension: TetherExtension {
 
     public func linkChanged(_ session: ExtensionSession, up: Bool) {
         self.session = up ? session : nil
-        if !up { incoming = nil }
+        if !up { incoming = nil; let left = asked.values; asked = [:]; left.forEach { $0(nil) } }
         for o in queue { o.accepted = false; o.acked = 0; o.next = 0; o.at = 0 }
         if up { pump() }
         linked(up)
@@ -113,7 +133,11 @@ public final class ShareExtension: TetherExtension {
     }
 
     public func received(_ message: ExtensionMessage, on session: ExtensionSession) throws {
-        if message.re != nil { try answered(message); return }
+        if let re = message.re {
+            if let a = asked.removeValue(forKey: re) { a(message.t == Self.wifi ? try? message.body(Wifi.self) : nil) }
+            else if message.t != Self.wifi { try answered(message) }
+            return
+        }
         switch message.t {
         case Self.offer:
             let o = try message.body(Offer.self)
@@ -129,6 +153,8 @@ public final class ShareExtension: TetherExtension {
                 if have == incoming!.o.size, let whole = incoming { incoming = nil; onFile(whole.o, whole.data) }
             }
             session.reply(to: message, PartReply(f: p.f, at: have))
+        case Self.wifi:
+            onWifi(try message.body(Wifi.self)) { session.reply(to: message, $0) }
         case Self.cancel:
             if try message.body(Cancel.self).f == incoming?.o.f { incoming = nil }
         default: break

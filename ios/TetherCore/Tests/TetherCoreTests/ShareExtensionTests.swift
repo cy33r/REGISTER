@@ -56,6 +56,14 @@ final class ShareExtensionTests: XCTestCase {
         XCTAssertEqual(error, "full"); XCTAssertFalse(a.busy); XCTAssertTrue(got.isEmpty)
     }
 
+    func testAWifiQuestionIsAnsweredOrGivenUp() throws {
+        var heard: ShareExtension.Wifi?, gone = false
+        try join(); a.askWifi(.init(f: "f1", dir: "up")) { heard = $0 }; pass()
+        XCTAssertEqual(heard?.ok, false); XCTAssertEqual(heard?.f, "f1")
+        a.askWifi(.init(f: "f2")) { gone = $0 == nil }; ra.linkDown()
+        XCTAssertTrue(gone)
+    }
+
     func testNothingGoesOutDuringACall() throws {
         try join(); pa.inCall = true; a.send(offer, bytes); pass()
         XCTAssertTrue(got.isEmpty)

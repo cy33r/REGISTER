@@ -38,7 +38,7 @@ enum Look {
 
 extension View {
     /// The system's grouped ground, said once for every page of Link.
-    func lookList() -> some View { scrollContentBackground(.hidden).background(Look.bg.ignoresSafeArea()) }
+    func lookList() -> some View { scrollContentBackground(.hidden).background(Look.bg.ignoresSafeArea()).edgeBack() }
 }
 
 /// The face of a dial key: the digit with its letters under it, as on the iPhone's keypad.

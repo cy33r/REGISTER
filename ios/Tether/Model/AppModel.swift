@@ -891,7 +891,7 @@ final class AppModel {
 
     private func ussdTimeout() {
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(40))
+            try? await Task.sleep(for: .seconds(60))
             guard let self, self.ussdPending else { return }
             self.receivedUssd(UssdResult(ok: false, text: nil, err: String(localized: "The Android phone did not answer.")))
         }

@@ -96,9 +96,9 @@ struct RootView: View {
                 let linked = model.linkState.isConnected
                 let who = model.name(for: req.number)
                 return Alert(
-                    title: Text("Call \(who ?? model.formatted(req.number))?"),
+                    title: Text("Call \(who ?? Fa.ltr(model.formatted(req.number)))?"),
                     message: Text(linked
-                        ? (who == nil ? "The call goes through your Android phone." : "\(model.formatted(req.number)) · through your Android phone.")
+                        ? (who == nil ? "The call goes through your Android phone." : "\(Fa.ltr(model.formatted(req.number))) · through your Android phone.")
                         : "The Android phone is not connected. Keep it nearby and open the Link tab, then call from the Keypad."),
                     primaryButton: .default(Text(linked ? "Call" : "Show in Keypad")) {
                         if linked { model.call(req.number) } else { router.keypadNumber = req.number }
@@ -167,11 +167,65 @@ private struct PageView: View {
 extension View {
     /// The back arrow of a page that was not pushed. iOS mirrors it for Persian.
     func backButton(_ close: @escaping () -> Void) -> some View {
-        toolbar {
+        background(EdgePan(back: close)).toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button(action: close) { Image(systemName: "chevron.backward").fontWeight(.semibold) }
                     .accessibilityLabel(Text("Back")).accessibilityIdentifier("page.back")
             }
+        }
+    }
+}
+
+/// A page that was pushed: the swipe back works from both edges, not only from the one iOS takes.
+private struct EdgeBack: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPresented) private var pushed
+    func body(content: Content) -> some View { content.background { if pushed { EdgePan { dismiss() } } } }
+}
+
+extension View {
+    func edgeBack() -> some View { modifier(EdgeBack()) }
+}
+
+/// The swipe from an edge of the screen, for the page this stands in.
+private struct EdgePan: UIViewControllerRepresentable {
+    let back: () -> Void
+
+    func makeUIViewController(context: Context) -> Holder { Holder() }
+    func updateUIViewController(_ c: Holder, context: Context) { c.back = back }
+
+    final class Holder: UIViewController, UIGestureRecognizerDelegate {
+        var back: () -> Void = {}
+        private var pans: [UIScreenEdgePanGestureRecognizer] = []
+
+        override func loadView() { view = UIView(); view.isUserInteractionEnabled = false; view.backgroundColor = .clear }
+
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            pans.forEach { $0.view?.removeGestureRecognizer($0) }
+            guard let page = parent?.view else { pans = []; return }
+            pans = [UIRectEdge.left, .right].map { edge in
+                let g = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(panned))
+                g.edges = edge; g.delegate = self
+                page.addGestureRecognizer(g)
+                return g
+            }
+        }
+
+        @objc private func panned(_ g: UIScreenEdgePanGestureRecognizer) {
+            guard g.state == .ended else { return }
+            let way: CGFloat = g.edges == .left ? 1 : -1
+            let far = g.translation(in: g.view).x * way, fast = g.velocity(in: g.view).x * way
+            if far > 80 || (far > 25 && fast > 500) { back() }
+        }
+
+        /// iOS's own swipe back goes first where it has one.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+            other !== g && other === parent?.navigationController?.interactivePopGestureRecognizer
+        }
+        /// A list neither scrolls nor opens a row's buttons on a swipe from the edge.
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && other.view is UIScrollView
         }
     }
 }

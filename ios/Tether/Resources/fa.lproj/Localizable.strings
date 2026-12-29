@@ -425,15 +425,10 @@
 "No answer from the carrier" = "اپراتور جواب نداد.";
 "The carrier refused the code" = "اپراتور این کد را نپذیرفت.";
 "The network has no service for this code" = "شبکه برای این کد سرویسی ندارد.";
-"The carrier did not answer in 25 seconds" = "اپراتور در ۲۵ ثانیه جواب نداد.";
-"The carrier did not answer in 30 seconds" = "اپراتور در ۳۰ ثانیه جواب نداد.";
 "No carrier menu is open (it may have timed out)" = "منوی اپراتور باز نیست (شاید وقتش تمام شده).";
 "Not a carrier code (like *123#)" = "این کد اپراتور نیست (مثل *123#).";
 "Android denied the request (phone permission)" = "اندروید اجازه نداد (دسترسی تلفن).";
 "A reply is digits, * or #" = "جواب فقط عدد، * یا # است.";
-"The carrier refused the code. Some carriers answer only codes dialed on the phone: with Wireless debugging paired in REGISTER, REGISTER dials them after 2 refusals" = "اپراتور این کد را نپذیرفت. بعضی اپراتورها فقط کدی را جواب می‌دهند که روی خود گوشی گرفته شود؛ با جفت بودن اشکال‌زدایی بی‌سیم، REGISTER بعد از ۲ بار رد شدن، کد را مثل شماره‌گیر گوشی می‌گیرد.";
-"The carrier refused the code. Send it again: from now on REGISTER dials codes on this SIM as the phone's own dialer does and reads the answer from its screen" = "اپراتور این کد را نپذیرفت. دوباره بفرستید: از این به بعد REGISTER کدهای این سیم‌کارت را مثل شماره‌گیر گوشی می‌گیرد و جواب را از صفحه می‌خواند.";
-"The carrier refused the code. If it refuses once more, REGISTER dials codes on this SIM as the phone's own dialer does" = "اپراتور این کد را نپذیرفت. اگر یک بار دیگر رد کند، REGISTER کدهای این سیم‌کارت را مثل شماره‌گیر گوشی می‌گیرد.";
 "Tap one to add it to your message. It goes as part of a normal text message." = "روی یکی بزنید تا به متن پیام اضافه شود و همراه همان پیامک فرستاده شود.";
 
 /* From the original 1.3.4 */
@@ -463,7 +458,6 @@
 "SIM for calls" = "سیم‌کارت تماس‌ها";
 "Phone's default" = "پیش‌فرض گوشی";
 "Ask every time" = "هر بار بپرس";
-"Calls from Contacts and Messages go out on this SIM; Recents calls back on the SIM the call used. The Keypad has a button for each SIM. Phone's default: the SIM you chose for that person, else Android's." = "تماس از مخاطبین و پیام‌ها با این سیم‌کارت گرفته می‌شود و «اخیر» با همان سیم‌کارت قبلی تماس می‌گیرد. صفحه‌کلید برای هر سیم‌کارت یک دکمه دارد. «پیش‌فرض گوشی» یعنی سیم‌کارتی که برای آن شخص انتخاب کرده‌اید، وگرنه پیش‌فرض اندروید.";
 "Choose the SIM for this call." = "سیم‌کارت این تماس را انتخاب کنید.";
 
 /* Link › Messages › SIM for texts */
@@ -547,17 +541,15 @@
 "Search" = "جستجو";
 "Back" = "بازگشت";
 "Automatic internet" = "اینترنت خودکار";
-"Lock with Face ID" = "قفل با Face ID";
+"Lock with Face ID" = "قفل با FACE ID";
 "No Favourites" = "برگزیده‌ای نیست";
 "Create New Contact" = "ساختن مخاطب جدید";
 "Add to Existing Contact" = "افزودن به مخاطب موجود";
 "Add to Contacts" = "افزودن به مخاطبین";
-"Hold to choose the SIM" = "برای انتخاب سیم‌کارت نگه دارید";
 "%@ More Results" = "%@ نتیجهٔ دیگر";
 "Results" = "نتیجه‌ها";
 "Close" = "بستن";
 "Automatic internet: while this iPhone has no internet and the Android phone's mobile data is on, it comes over Bluetooth, without the hotspot. Once before: turn on Bluetooth tethering under Android phone, then tap the Android phone in Settings › Bluetooth here." = "اینترنت خودکار: وقتی این آیفون اینترنت ندارد و اینترنت موبایل اندروید روشن است، اینترنت از راه بلوتوث می‌آید، بدون هات‌اسپات. فقط بار اول: «اشتراک اینترنت با بلوتوث» را در بخش گوشی اندروید روشن کنید و بعد در تنظیمات › بلوتوث آیفون روی نام گوشی اندروید بزنید.";
-"The file must be under 10 MB." = "فایل باید کمتر از ۱۰ مگابایت باشد.";
 "The file was not sent." = "فایل فرستاده نشد.";
 "Greeting saved" = "پیام خوش‌آمد ذخیره شد";
 "Sent to the Android phone" = "به گوشی اندروید رسید";
@@ -596,9 +588,17 @@
 "No voicemail" = "پیام صوتی نیست";
 "Send a photo or video" = "فرستادن عکس یا ویدیو";
 "Send a file" = "فرستادن فایل";
-"Up to 10 MB, over Bluetooth, without Wi-Fi, so a large file takes a while. It waits while you are in a call. From the Android phone: Share, then Send to iPhone." = "تا ۱۰ مگابایت، از راه بلوتوث و بدون وای‌فای؛ پس فایل بزرگ کمی طول می‌کشد. هنگام تماس صبر می‌کند. از اندروید: «اشتراک‌گذاری» و بعد «فرستادن به آیفون».";
 "From the Android phone" = "از گوشی اندروید";
 "No files" = "فایلی نیست";
 "Unknown Senders" = "فرستنده‌های ناشناس";
 "No Unknown Senders" = "فرستندهٔ ناشناسی نیست";
 "New Message" = "پیام جدید";
+"The carrier did not answer in 40 seconds" = "اپراتور در ۴۰ ثانیه جواب نداد.";
+"The carrier refused the code. Some carriers answer only codes dialed on the phone: with Wireless debugging paired, REGISTER dials them there and reads the answer" = "اپراتور این کد را نپذیرفت. بعضی اپراتورها فقط کدی را جواب می‌دهند که روی خود گوشی گرفته شود؛ با جفت بودن اشکال‌زدایی بی‌سیم، REGISTER کد را همان‌جا می‌گیرد و جواب را می‌خواند.";
+"Calls from Contacts and Messages go out on this SIM; Recents calls back on the SIM the call used. The Keypad always asks. Phone's default: the SIM you chose for that person, else Android's." = "تماس از مخاطبین و پیام‌ها با این سیم‌کارت گرفته می‌شود و «اخیر» با همان سیم‌کارت قبلی تماس می‌گیرد. صفحه‌کلید همیشه می‌پرسد. «پیش‌فرض گوشی» یعنی سیم‌کارتی که برای آن شخص انتخاب کرده‌اید، وگرنه پیش‌فرض اندروید.";
+"With both phones on the same Wi-Fi a file of any size goes fast; without it, up to 10 MB over Bluetooth. It waits while you are in a call. From the Android phone: Share, then Send to iPhone." = "اگر هر دو گوشی روی یک وای‌فای باشند، فایل با هر حجمی سریع می‌رود؛ وگرنه تا ۱۰ مگابایت از راه بلوتوث. هنگام تماس صبر می‌کند. از اندروید: «اشتراک‌گذاری» و بعد «فرستادن به آیفون».";
+"For a file over 10 MB both phones must be on the same Wi-Fi." = "برای فایل بیشتر از ۱۰ مگابایت، هر دو گوشی باید روی یک وای‌فای باشند.";
+"The file could not be read." = "فایل خوانده نشد.";
+"Over Wi-Fi" = "با وای‌فای";
+"Over Bluetooth" = "با بلوتوث";
+"Preparing…" = "در حال آماده کردن…";

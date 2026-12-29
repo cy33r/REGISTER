@@ -30,6 +30,9 @@ enum Fa {
 
     static func percent(_ n: Int) -> String { number(n) + (AppLang.isFa ? "٪" : "%") }
 
+    /// A number or code inside a Persian sentence keeps its own order ("+98 912…", "*21#").
+    static func ltr(_ s: String) -> String { AppLang.isFa ? "\u{2066}\(s)\u{2069}" : s }
+
     /// An integer in Persian digits.
     static func number(_ n: Int) -> String { n.formatted(.number.locale(locale)) }
 }
