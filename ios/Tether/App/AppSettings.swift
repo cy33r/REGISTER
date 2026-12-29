@@ -10,7 +10,8 @@ enum AppLang: String, CaseIterable, Identifiable {
 
     static let key = "register.lang"
 
-    static var current: AppLang { AppLang(rawValue: UserDefaults.standard.string(forKey: key) ?? "fa") ?? .fa }
+    /// Kept in memory: every number and date of every row asks for it.
+    private(set) static var current: AppLang = AppLang(rawValue: UserDefaults.standard.string(forKey: key) ?? "fa") ?? .fa
     static var isFa: Bool { current == .fa }
 
     /// The .lproj the texts come from.
@@ -20,7 +21,8 @@ enum AppLang: String, CaseIterable, Identifiable {
         Bundle.main.path(forResource: l.rawValue, ofType: "lproj").flatMap(Bundle.init(path:)) ?? .main
     }
 
-    var locale: Locale { self == .fa ? Locale(identifier: "fa_IR") : Locale(identifier: "en_US") }
+    private static let faLocale = Locale(identifier: "fa_IR"), enLocale = Locale(identifier: "en_US")
+    var locale: Locale { self == .fa ? Self.faLocale : Self.enLocale }
     var direction: LayoutDirection { self == .fa ? .rightToLeft : .leftToRight }
     var label: String { self == .fa ? "فارسی" : "ENGLISH" }
 
@@ -33,6 +35,7 @@ enum AppLang: String, CaseIterable, Identifiable {
 
     static func set(_ l: AppLang) {
         UserDefaults.standard.set(l.rawValue, forKey: key)
+        current = l
         apply(l)
     }
 

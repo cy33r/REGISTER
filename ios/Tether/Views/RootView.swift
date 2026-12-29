@@ -365,7 +365,7 @@ struct Avatar: View {
 
     var body: some View {
         Group {
-            if let photo, let data = Data(base64Encoded: photo), let img = UIImage(data: data) {
+            if let photo, let img = RowCache.photo(photo) {
                 Image(uiImage: img).resizable().scaledToFill()
             } else {
                 ZStack {
@@ -380,6 +380,42 @@ struct Avatar: View {
         }
         .frame(width: size, height: size)
         .clipShape(Circle())
+    }
+}
+
+/// What a row shows, worked out once: photos were decoded and texts parsed again for every row at every redraw, which
+/// made the lists stutter (1.8.1).
+enum RowCache {
+    private static let photos: NSCache<NSString, UIImage> = { let c = NSCache<NSString, UIImage>(); c.countLimit = 600; return c }()
+    private static let texts: NSCache<NSString, NSString> = { let c = NSCache<NSString, NSString>(); c.countLimit = 2000; return c }()
+
+    static func photo(_ base64: String) -> UIImage? {
+        let key = base64 as NSString
+        if let i = photos.object(forKey: key) { return i }
+        guard let d = Data(base64Encoded: base64), let i = UIImage(data: d) else { return nil }
+        let ready = i.preparingForDisplay() ?? i
+        photos.setObject(ready, forKey: key)
+        return ready
+    }
+
+    /// A text's preview (`MessageText.plain`).
+    static func plain(_ body: String) -> String {
+        let key = body as NSString
+        if let t = texts.object(forKey: key) { return t as String }
+        let t = MessageText.plain(body)
+        texts.setObject(t as NSString, forKey: key)
+        return t
+    }
+}
+
+/// The last result of something a screen works out from a list, kept until what it is made of changes.
+final class Memo<Key: Equatable, Value> {
+    private var last: (key: Key, value: Value)?
+    func callAsFunction(_ key: Key, _ make: () -> Value) -> Value {
+        if let last, last.key == key { return last.value }
+        let v = make()
+        last = (key, v)
+        return v
     }
 }
 

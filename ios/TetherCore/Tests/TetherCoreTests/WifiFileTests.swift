@@ -41,11 +41,46 @@ final class WifiFileTests: XCTestCase {
             try await p.receive(into: there, size: 300_001); try await p.stored()
             try await p.send(there, size: 300_001)
         }()
-        let opened = await WifiPipe.open(hosts: ["127.0.0.1"], port: port, key: raw, f: "f1", seconds: 5, wifiOnly: false)
+        let opened = await WifiPipe.meet("f1", door: nil, hosts: ["127.0.0.1"], port: port, key: raw, seconds: 5, headStart: 0, wifiOnly: false)
         let me = try XCTUnwrap(opened)
         try await me.send(from, size: bytes.count)
         try await me.receive(into: back, size: bytes.count); try await me.stored()
         try await phone
         XCTAssertEqual(try Data(contentsOf: there), bytes); XCTAssertEqual(try Data(contentsOf: back), bytes)
+    }
+
+    /// This iPhone cannot go out: the Android phone comes to its door, after somebody who does not know the key; and the
+    /// file goes on where it stopped.
+    func testTheAndroidPhoneComesToTheDoor() async throws {
+        let opened = await WifiDoor.open("f1")
+        let door = try XCTUnwrap(opened)
+        XCTAssertGreaterThan(door.port, 0)
+        let bytes = Data((0..<100_000).map { UInt8(truncatingIfNeeded: $0 &* 31) })
+        let from = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let there = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try bytes.write(to: from); try bytes.prefix(70_000).write(to: there)
+        let port = NWEndpoint.Port(rawValue: UInt16(door.port))!, key = SymmetricKey(data: door.key)
+        func call(_ k: SymmetricKey) async throws -> WifiPipe {
+            let c = NWConnection(host: "127.0.0.1", port: port, using: .tcp); c.start(queue: .global())
+            let p = WifiPipe(c, key: k, side: WifiFile.android)
+            try await p.write(Data("f1".utf8))
+            return p
+        }
+        async let phone: Void = {
+            _ = try await call(SymmetricKey(size: .bits256))
+            let p = try await call(key)
+            let f = try await p.read(); XCTAssertEqual(f, Data("f1".utf8))
+            try await p.receive(into: there, size: 100_000, from: 70_000); try await p.stored()
+        }()
+        let met = await WifiPipe.meet("f1", door: door, hosts: [], port: 1, key: Data(count: 32), seconds: 5, wifiOnly: false)
+        let me = try XCTUnwrap(met)
+        try await me.send(from, size: 100_000, from: 70_000)
+        try await phone
+        XCTAssertEqual(try Data(contentsOf: there), bytes)
+    }
+
+    func testNoWayAtAllEndsInTime() async {
+        let none = await WifiPipe.meet("f1", door: nil, hosts: ["127.0.0.1"], port: 1, key: Data(count: 32), seconds: 1, headStart: 0, wifiOnly: false)
+        XCTAssertNil(none)
     }
 }

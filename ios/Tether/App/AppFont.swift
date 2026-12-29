@@ -11,9 +11,9 @@ extension Font {
 /// Phone numbers, codes and the version are plain strings and are not touched.
 enum Fa {
     static var locale: Locale { AppLang.current.locale }
-    static var calendar: Calendar {
-        var c = Calendar(identifier: AppLang.isFa ? .persian : .gregorian); c.locale = locale; return c
-    }
+    static var calendar: Calendar { AppLang.isFa ? persian : gregorian }
+    private static let persian: Calendar = { var c = Calendar(identifier: .persian); c.locale = AppLang.fa.locale; return c }()
+    private static let gregorian: Calendar = { var c = Calendar(identifier: .gregorian); c.locale = AppLang.en.locale; return c }()
 
     /// Like `Date.formatted(date:time:)`, in Persian.
     static func style(date: Date.FormatStyle.DateStyle? = nil, time: Date.FormatStyle.TimeStyle? = nil) -> Date.FormatStyle {

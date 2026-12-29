@@ -62,7 +62,13 @@ struct ContactsView: View {
     private struct Part: Identifiable { let id: Int; let letter: String; var contacts: [Contact] }
 
     /// Contacts in a row with one first letter (the list comes sorted by name from the Android phone).
+    private struct PartsKey: Equatable { let version: String; let count: Int; let search: String }
+    @State private var partsMemo = Memo<PartsKey, [Part]>()
     private var sections: [Part] {
+        partsMemo(PartsKey(version: model.data.contactsVersion, count: model.data.contacts.count, search: search)) { split() }
+    }
+
+    private func split() -> [Part] {
         var out: [Part] = []
         for c in filtered {
             let first = SearchText.fold(c.name.trimmingCharacters(in: .whitespaces)).first

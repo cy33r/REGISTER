@@ -10,7 +10,7 @@ struct VoicemailView: View {
     @ObservedObject private var center = ShareCenter.shared
     @StateObject private var player = RecordingPlayer()
     @StateObject private var recorder = GreetingRecorder()
-    @State private var recording = false
+    @State private var choosing = false
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
@@ -18,8 +18,8 @@ struct VoicemailView: View {
         List {
             if let v = center.voicemail {
                 Section {
-                    Toggle(isOn: Binding(get: { v.on == true }, set: { center.share.setVoicemail(.init(on: $0)) })) { Text("Voicemail") }
-                        .disabled(v.greeting != true || !center.linked)
+                    Toggle(isOn: Binding(get: { v.on == true }, set: { center.setVoicemail(on: $0) })) { Text("Voicemail") }
+                        .disabled(!center.linked)
                         .accessibilityIdentifier("voicemail.on")
                     Picker("Answers after", selection: Binding(get: { v.delay ?? 25 }, set: { center.share.setVoicemail(.init(delay: $0)) })) {
                         ForEach([15, 20, 25, 30], id: \.self) { s in Text("\(s) seconds").tag(s) }
@@ -30,6 +30,8 @@ struct VoicemailView: View {
                     else { JustifiedText("When you do not answer, the Android phone plays your greeting and records the caller. Your carrier's own voicemail must be off or slower.") }
                 }
                 Section {
+                    choice("Ready Persian greeting", "text.bubble", .ready) { center.useReadyGreeting() }
+                    choice("Choose a sound file", "music.note", .file) { player.stop(); choosing = true }
                     if let since = recorder.since {
                         TimelineView(.periodic(from: since, by: 1)) { t in
                             Button { recorder.stop() } label: {
@@ -38,20 +40,17 @@ struct VoicemailView: View {
                             .foregroundStyle(Look.end)
                         }
                     } else {
-                        Button { player.stop(); Task { await recorder.start() } } label: {
-                            Label(v.greeting == true || recorder.recorded != nil ? "Record a new greeting" : "Record the greeting", systemImage: "mic.fill")
-                        }
-                        .accessibilityIdentifier("voicemail.record")
+                        choice("Record in my own voice", "mic", .own) { player.stop(); Task { await recorder.start() } }
+                            .accessibilityIdentifier("voicemail.record")
                     }
-                    if let url = recorder.recorded, recorder.since == nil {
-                        Button { player.toggle(url) } label: { Label(player.playing == url ? "Stop" : "Play", systemImage: player.playing == url ? "stop.fill" : "play.fill") }
-                        Button {
-                            if let d = recorder.ulaw() { center.sendGreeting(d) } else { model.lastError = String(localized: "The greeting is too short.") }
-                        } label: { Label("Use this greeting", systemImage: "checkmark.circle.fill") }
-                        .disabled(!center.linked)
+                    if v.greeting == true, center.hasGreeting, recorder.since == nil {
+                        let url = ShareCenter.greetingFile
+                        Button { player.toggle(url) } label: {
+                            Label(player.playing == url ? "Stop" : "Listen to the greeting", systemImage: player.playing == url ? "stop.fill" : "play.fill")
+                        }
                     }
                 } header: { Text("Greeting") } footer: {
-                    JustifiedText("Say that the message is recorded, for example: \u{201C}I cannot answer now. Please leave a message after the tone; it will be recorded.\u{201D}")
+                    JustifiedText("In your own greeting say that the message is recorded. Half a minute at most.")
                 }
             } else {
                 Section { Text(center.linked ? "Syncing…" : "The voicemail needs REGISTER 1.8 on the Android phone, connected.").foregroundStyle(.secondary) }
@@ -84,8 +83,32 @@ struct VoicemailView: View {
         .navigationTitle("Voicemail")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { center.share.setVoicemail() }
+        .sheet(isPresented: $choosing) {
+            FileChooser(types: [.audio], many: false) { files in
+                choosing = false
+                if let u = files.first { center.useGreeting(file: u, .file) }
+            }
+            .ignoresSafeArea()
+        }
+        .onChangeCompat(of: recorder.recorded) { u in if let u { center.useGreeting(file: u, .own) } }
         .onDisappear { player.stop(); recorder.stop() }
         .onChangeCompat(of: model.callScreen?.uuid) { u in if u != nil { player.stop(); recorder.stop() } }
+    }
+}
+
+extension VoicemailView {
+    /// A greeting to take, with a check on the one in use.
+    private func choice(_ title: LocalizedStringKey, _ icon: String, _ kind: ShareCenter.GreetingKind, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) {
+            HStack {
+                Label(title, systemImage: icon)
+                Spacer(minLength: 8)
+                if center.voicemail?.greeting == true, center.greetingKind == kind {
+                    Image(systemName: "checkmark").fontWeight(.semibold).accessibilityLabel(Text("In use"))
+                }
+            }
+        }
+        .disabled(!center.linked)
     }
 }
 
@@ -105,7 +128,8 @@ struct FilesView: View {
                 if let g = center.going {
                     HStack {
                         VStack(alignment: .leading, spacing: 4) { Text(verbatim: g.name).font(.v(.subheadline)).lineLimit(1); ProgressView(value: g.part)
-                            Text(verbatim: Fa.percent(Int(g.part * 100)) + " · " + (g.wifi ? String(localized: "Over Wi-Fi") : String(localized: "Over Bluetooth")))
+                            Text(verbatim: g.way == .looking ? String(localized: "Looking for the way over Wi-Fi…")
+                                : Fa.percent(Int(g.part * 100)) + " · " + (g.way == .wifi ? String(localized: "Over Wi-Fi") : String(localized: "Over Bluetooth")))
                                 .font(.v(.caption)).foregroundStyle(.secondary)
                         }
                         Button { center.cancel() } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
@@ -168,12 +192,14 @@ private struct PickedMedia: Transferable {
 
 /// The Files app's own picker. iOS hands over copies, so a chosen file can always be read.
 private struct FileChooser: UIViewControllerRepresentable {
+    var types: [UTType] = [.item]
+    var many = true
     let done: ([URL]) -> Void
 
     func makeCoordinator() -> Coordinator { Coordinator(done) }
     func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
-        let c = UIDocumentPickerViewController(forOpeningContentTypes: [.item], asCopy: true)
-        c.allowsMultipleSelection = true
+        let c = UIDocumentPickerViewController(forOpeningContentTypes: types, asCopy: true)
+        c.allowsMultipleSelection = many
         c.delegate = context.coordinator
         return c
     }

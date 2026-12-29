@@ -112,7 +112,7 @@ struct MessagesView: View {
                         NavigationLink(value: m.thread) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(model.displayName(m.addr)).font(.v(.subheadline).weight(.semibold))
-                                Text(MessageText.plain(m.body)).font(.v(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
+                                Text(RowCache.plain(m.body)).font(.v(.subheadline)).foregroundStyle(.secondary).lineLimit(2)
                             }
                         }
                         .accessibilityIdentifier("searchHit.\(m.id)")
@@ -358,7 +358,7 @@ struct ConversationRow: View {
                     Spacer(minLength: 4)
                     Text(shortTime(conversation.last.date)).font(.v(.subheadline)).foregroundStyle(.secondary).lineLimit(1).fixedSize()
                 }
-                Text(MessageText.plain(conversation.last.body)).font(.v(.subheadline))
+                Text(RowCache.plain(conversation.last.body)).font(.v(.subheadline))
                     .foregroundStyle(.secondary).lineLimit(2, reservesSpace: true)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }

@@ -59,6 +59,19 @@ class ShareExtensionTest {
         assertArrayEquals(bytes, b.got.single().second)
     }
 
+    @Test fun aFileGoesOnAfterTheLinkDropped() {
+        join(); ea.send(offer, bytes); repeat(8) { now += 60; wire.poll()?.invoke() }
+        ra.linkDown(la); rb.linkDown(lb); wire.clear()
+        val before = a.sent; assertTrue(before in 1 until bytes.size)
+        var least = Int.MAX_VALUE
+        ra.linkUp(la); rb.linkUp(lb)
+        val caps = org.json.JSONArray().put("${ShareExtension.ID}/1"); a.sent = Int.MAX_VALUE
+        ra.peerCaps(la, caps); rb.peerCaps(lb, caps)
+        while (wire.isNotEmpty()) { now += 60; wire.poll()!!(); least = minOf(least, a.sent) }
+        assertTrue("$least after $before", least >= before)
+        assertArrayEquals(bytes, b.got.single().second)
+    }
+
     @Test fun aRefusedFileSaysWhy() {
         join(); b.refuse = "full"; ea.send(offer, bytes); run()
         assertEquals("full", a.error); assertFalse(ea.busy); assertTrue(b.got.isEmpty())

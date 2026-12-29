@@ -578,12 +578,8 @@
 "%lld seconds" = "%lld ثانیه";
 "Call audio is not ready on the Android phone, so the voicemail does not answer now." = "صدای تماس روی اندروید آماده نیست؛ پیام‌گیر فعلاً جواب نمی‌دهد.";
 "When you do not answer, the Android phone plays your greeting and records the caller. Your carrier's own voicemail must be off or slower." = "وقتی جواب ندهید، گوشی اندروید پیام خوش‌آمد شما را پخش و صدای تماس‌گیرنده را ضبط می‌کند. پیام‌گیر خود اپراتور باید خاموش باشد یا دیرتر جواب بدهد.";
-"Record a new greeting" = "ضبط پیام خوش‌آمد جدید";
-"Record the greeting" = "ضبط پیام خوش‌آمد";
 "The greeting is too short." = "پیام خوش‌آمد خیلی کوتاه است.";
-"Use this greeting" = "استفاده از همین پیام";
 "Greeting" = "پیام خوش‌آمد";
-"Say that the message is recorded, for example: “I cannot answer now. Please leave a message after the tone; it will be recorded.”" = "بگویید که صدا ضبط می‌شود، مثلاً: «الان نمی‌توانم جواب بدهم. لطفاً بعد از بوق پیام بگذارید؛ صدای شما ضبط می‌شود.»";
 "The voicemail needs REGISTER 1.8 on the Android phone, connected." = "پیام‌گیر به REGISTER نسخهٔ ۱.۸ روی گوشی اندروید و اتصال آن نیاز دارد.";
 "No voicemail" = "پیام صوتی نیست";
 "Send a photo or video" = "فرستادن عکس یا ویدیو";
@@ -602,3 +598,11 @@
 "Over Wi-Fi" = "با وای‌فای";
 "Over Bluetooth" = "با بلوتوث";
 "Preparing…" = "در حال آماده کردن…";
+"Ready Persian greeting" = "پیام آمادهٔ فارسی";
+"Choose a sound file" = "انتخاب فایل صوتی";
+"Record in my own voice" = "ضبط با صدای خودم";
+"Listen to the greeting" = "شنیدن پیام فعلی";
+"In use" = "در حال استفاده";
+"In your own greeting say that the message is recorded. Half a minute at most." = "در پیام خودتان بگویید که پیام ضبط می‌شود. حداکثر نیم دقیقه.";
+"Looking for the way over Wi-Fi…" = "در حال پیدا کردن راه وای‌فای…";
+"This sound could not be used. Choose one of at least a second." = "این صدا قابل استفاده نبود. فایلی انتخاب کنید که دست‌کم یک ثانیه باشد.";

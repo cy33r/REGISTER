@@ -45,3 +45,6 @@ from other sites.
 LGPL note: spake2-android is used as an unmodified library. If you distribute an APK built from this project, the
 LGPL-3.0 applies to that component: provide its source (https://github.com/MuntashirAkon/spake2-java) and allow it
 to be replaced, for example by pointing to this repository's build instructions.
+
+The iPhone app's ready voicemail greeting (ios/Tether/Resources/greeting-fa.ulaw) was spoken by the Piper voice
+fa_IR-ganji-medium (dataset CC0).

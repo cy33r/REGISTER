@@ -19,10 +19,11 @@ import javax.crypto.spec.SecretKeySpec
  * REGISTER: one file straight between the two phones over the Wi-Fi both are on (or the Android phone's hotspot), any
  * size. Same rules on the iPhone (WifiFile.swift).
  *
- * The Android phone listens, the iPhone connects; the port and a key made for this one file travel over the encrypted
- * Bluetooth link (ShareExtension `.wifi`). On the wire: frames of a 4-byte length and AES-256-GCM ciphertext with its
- * tag; the nonce is the sender's side (0 the iPhone, 1 the Android phone), three zero bytes and the frame's number. The
- * iPhone's first frame is the file's id. Then the file in pieces, an empty frame while nothing goes (a call), and the
+ * Both phones listen and both try to connect: a VPN on the Android phone keeps the iPhone out, iOS's local network
+ * permission keeps the iPhone from connecting, and each leaves the other way open (2026-12-30). Where, and each listener's
+ * own key made for this one file, travel over the encrypted Bluetooth link (ShareExtension `.wifi`). The Android phone
+ * says the file's id first on a connection it made; the iPhone picks one connection and says the id there. On the wire: frames of a 4-byte length and AES-256-GCM ciphertext with its
+ * tag; the nonce is the sender's side (0 the iPhone, 1 the Android phone), three zero bytes and the frame's number. Then the file in pieces, an empty frame while nothing goes (a call), and the
  * receiver's "ok" once all of it is stored.
  */
 object WifiFile {
@@ -63,10 +64,10 @@ object WifiFile {
             return open(key, 1 - side, got++, ByteArray(n).also { input.readFully(it) })
         }
 
-        /** The whole of [from] ([size] bytes); [rest] says when to wait. Returns once the other phone stored it. */
-        fun send(from: InputStream, size: Long, rest: () -> Boolean = { false }, progress: (Long) -> Unit = {}) {
+        /** The rest of a file of [size] bytes, [from] standing at [start]; [rest] says when to wait. Returns once the other phone stored it. */
+        fun send(from: InputStream, size: Long, rest: () -> Boolean = { false }, start: Long = 0, progress: (Long) -> Unit = {}) {
             val buf = ByteArray(CHUNK)
-            var at = 0L
+            var at = start
             while (at < size) {
                 while (rest()) { write(ByteArray(0)); Thread.sleep(REST_MS) }
                 val n = from.read(buf, 0, minOf(CHUNK.toLong(), size - at).toInt())
@@ -76,9 +77,9 @@ object WifiFile {
             if (!read().contentEquals(OK)) throw IOException("not stored")
         }
 
-        /** [size] bytes into [to]; the caller stores them and then says [stored]. */
-        fun receive(to: OutputStream, size: Long, progress: (Long) -> Unit = {}) {
-            var at = 0L
+        /** What is missing after [start] of [size] bytes into [to]; the caller stores them and then says [stored]. */
+        fun receive(to: OutputStream, size: Long, start: Long = 0, progress: (Long) -> Unit = {}) {
+            var at = start
             while (at < size) {
                 val b = read()
                 if (at + b.size > size) throw IOException("more than $size bytes")
@@ -115,5 +116,45 @@ object WifiFile {
         }
 
         override fun close() { runCatching { server.close() } }
+    }
+
+    /** Where the iPhone listens. */
+    class Place(val hosts: List<String>, val port: Int, val key: ByteArray)
+
+    /** This phone's own try to reach the iPhone, over and over until [waitMs] are over or [stop]. */
+    fun call(f: String, to: Place, waitMs: Int, stop: () -> Boolean = { false }, open: (InetSocketAddress) -> Socket): Pipe? {
+        val until = System.nanoTime() + waitMs * 1_000_000L
+        while (!stop() && System.nanoTime() < until) {
+            for (h in to.hosts) {
+                var s: Socket? = null
+                try {
+                    s = open(InetSocketAddress(InetAddress.getByName(h), to.port))
+                    s.tcpNoDelay = true; s.soTimeout = 10_000
+                    val p = Pipe(s, to.key, ANDROID)
+                    p.write(f.toByteArray())
+                    if (!p.read().contentEquals(f.toByteArray())) throw IOException("another file")
+                    s.soTimeout = SILENCE_MS
+                    return p
+                } catch (_: Exception) { runCatching { s?.close() } }   // not reachable, or the iPhone took the other way
+            }
+            Thread.sleep(300)
+        }
+        return null
+    }
+
+    /** The first way that works: the iPhone through [door], or [call] to it. */
+    fun meet(door: Door, waitMs: Int, call: ((stop: () -> Boolean) -> Pipe?)?): Pipe? {
+        val found = java.util.concurrent.LinkedBlockingQueue<java.util.Optional<Pipe>>()
+        val over = java.util.concurrent.atomic.AtomicBoolean()
+        fun run(name: String, way: () -> Pipe?) = Thread({
+            val p = runCatching(way).getOrNull()
+            if (p != null && !over.compareAndSet(false, true)) p.close() else found.put(java.util.Optional.ofNullable(p))
+        }, name).start()
+        run("wifi-door") { door.await(waitMs) }
+        if (call != null) run("wifi-call") { call { over.get() } }
+        repeat(if (call != null) 2 else 1) {
+            found.take().orElse(null)?.let { door.close(); return it }
+        }
+        return null
     }
 }
