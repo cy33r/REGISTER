@@ -29,8 +29,6 @@ class SmsRepo(private val ctx: Context) {
         get() = prefs.getLong("last_pushed", -1)
         set(v) = prefs.edit().putLong("last_pushed", v).apply()
 
-    private companion object { const val FRESH_MS = 120_000L }
-
     fun maxId(): Long = query("_id > ?", arrayOf("0"), "_id DESC", 1).firstOrNull()?.id ?: 0
 
     /** Messages with id > [since], oldest first. A full sync (since = 0) is capped to the newest [cap]. */
@@ -265,7 +263,8 @@ class SmsRepo(private val ctx: Context) {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    companion object { const val TAG = "Tether" }
+    companion object {        const val FRESH_MS = 120_000L
+ const val TAG = "Tether" }
 }
 
 /** SMS_RECEIVED: nudge the provider poll (the observer also fires). */
