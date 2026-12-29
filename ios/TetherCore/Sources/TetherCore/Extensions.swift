@@ -116,6 +116,8 @@ public final class ExtensionSession {
     init(_ registry: ExtensionRegistry, _ e: TetherExtension, _ port: ExtensionPort) { self.registry = registry; owner = e; self.port = port }
 
     public var transport: String { port.transport }
+    /// Call audio runs on the link now: messages must stay small.
+    public var inCall: Bool { port.inCall }
     /// The agreed major version, or nil.
     public var version: Int? { registry.version(of: owner) }
 

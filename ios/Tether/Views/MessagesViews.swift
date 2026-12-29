@@ -13,14 +13,23 @@ struct MessagesView: View {
     @State private var blocking: String?
     @State private var editMode: EditMode = .inactive
     @State private var selection: Set<Int64> = []
-    @State private var unreadOnly = false
+    private enum Folder { case inbox, unread, unknown }
+    @State private var folder = Folder.inbox
+    private var unreadOnly: Bool { folder == .unread }
+    private enum Side: Hashable { case spam, starred }
+    @State private var side: Side?
+    @FocusState private var searching: Bool
     @State private var confirmDeleteSelected = false
     /// "Read All" from the row at the top of the list: asks first (it marks the texts read on the Android phone too).
     @State private var confirmReadAll = false
 
     private var selecting: Bool { editMode.isEditing }
     private var visibleConversations: [Conversation] {
-        unreadOnly ? model.inbox.filter { $0.unread > 0 } : model.inbox
+        switch folder {
+        case .inbox: model.inbox
+        case .unread: model.inbox.filter { $0.unread > 0 }
+        case .unknown: model.inbox.filter { model.name(for: $0.address) == nil }
+        }
     }
     /// Only conversations that are still on screen are acted on: one deleted or filtered out meanwhile is not.
     private var selected: [Conversation] { visibleConversations.filter { selection.contains($0.thread) } }
@@ -129,17 +138,6 @@ struct MessagesView: View {
                             }
                             .contextMenu { conversationMenu(c) }
                     }
-                    let spam = model.spamConversations
-                    if !selecting && !unreadOnly && !spam.isEmpty {
-                        NavigationLink { SpamView { t in path = [t] } } label: {
-                            HStack {
-                                Label("Spam", systemImage: "xmark.bin").foregroundStyle(.secondary)
-                                Spacer()
-                                Text(Fa.number(spam.count)).foregroundStyle(.secondary)
-                            }
-                        }
-                        .accessibilityIdentifier("messages.spam")
-                    }
                 }
                 }
             }
@@ -151,6 +149,8 @@ struct MessagesView: View {
                     EmptyStateView(model.syncing ? "Syncing…" : "No messages",
                                            systemImage: "message",
                                            description: Text(model.isPaired ? "" : "Pair with your Android phone in the Link tab."))
+                } else if folder == .unknown && visibleConversations.isEmpty && search.isEmpty {
+                    EmptyStateView("No Unknown Senders", systemImage: "person.crop.circle.badge.questionmark")
                 } else if unreadOnly && visibleConversations.isEmpty && search.isEmpty {
                     EmptyStateView("No Unread Messages", systemImage: "envelope.open")
                 }
@@ -187,10 +187,14 @@ struct MessagesView: View {
             } message: {
                 Text("You will not receive phone calls or messages from people on the block list.")
             }
-            .searchable(text: $search, prompt: Text("Search messages"))
+            // Search and the pencil at the bottom, as in the iPhone's Messages.
+            .safeAreaInset(edge: .bottom) { if !selecting { bottomBar } }
+            .navigationDestination(isPresented: Binding(get: { side != nil }, set: { if !$0 { side = nil } })) {
+                if side == .starred { StarredView { t in side = nil; path = [t] } } else { SpamView { t in side = nil; path = [t] } }
+            }
             .scrollDismissesKeyboard(.immediately)
             .refreshable { model.requestSync() }
-            .navigationTitle(unreadOnly ? LocalizedStringKey("Unread") : LocalizedStringKey("Messages"))
+            .navigationTitle(unreadOnly ? LocalizedStringKey("Unread") : folder == .unknown ? LocalizedStringKey("Unknown Senders") : LocalizedStringKey("Messages"))
             .toolbar(selecting ? .hidden : .automatic, for: .tabBar)
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
@@ -201,22 +205,13 @@ struct MessagesView: View {
                         }
                         .accessibilityIdentifier("messages.selectAll")
                     } else {
-                        HStack(spacing: 14) {
                         Menu {
                             Button { startSelecting() } label: { Label("Select Messages", systemImage: "checkmark.circle") }
                                 .disabled(model.conversations.isEmpty)
                             Button { confirmReadAll = true } label: { Label("Read All", systemImage: "envelope.open") }
                                 .disabled(model.unreadTotal == 0)
-                            Picker("Filter", selection: $unreadOnly) {
-                                Label("All Messages", systemImage: "message").tag(false)
-                                Label("Unread", systemImage: "message.badge").tag(true)
-                            }
                         } label: { Text("Edit") }
                         .accessibilityIdentifier("messages.edit")
-                        // REGISTER: starred texts.
-                        NavigationLink { StarredView { t in path = [t] } } label: { Image(systemName: "star") }
-                            .accessibilityLabel(Text("Starred"))
-                        }
                     }
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
@@ -224,9 +219,16 @@ struct MessagesView: View {
                         Button { finishSelecting() } label: { Text("Done").fontWeight(.semibold) }
                             .accessibilityIdentifier("messages.done")
                     } else {
-                        Button { hideKeyboard(); composing = true } label: { Image(systemName: "square.and.pencil") }
-                            .disabled(!model.linkState.isConnected)
-                            .accessibilityIdentifier("messages.compose")
+                        Menu {
+                            folderButton(.inbox, "Messages", "message")
+                            folderButton(.unread, "Unread", "message.badge")
+                            folderButton(.unknown, "Unknown Senders", "person.crop.circle.badge.questionmark")
+                            Button { side = .starred } label: { Label("Starred", systemImage: "star") }
+                            Button { side = .spam } label: { Label("Spam", systemImage: "xmark.bin") }
+                            Divider()
+                            Button { withAnimation(.easeInOut(duration: 0.25)) { router.page = .settings } } label: { Label("Settings and link", systemImage: "gearshape") }
+                        } label: { Image(systemName: "line.3.horizontal.decrease") }
+                        .accessibilityLabel(Text("Filter")).accessibilityIdentifier("messages.menu")
                     }
                 }
                 ToolbarItemGroup(placement: .bottomBar) {
@@ -277,11 +279,52 @@ struct MessagesView: View {
         }
     }
 
+    private func folderButton(_ f: Folder, _ title: LocalizedStringKey, _ icon: String) -> some View {
+        Button { folder = f } label: { Label(title, systemImage: folder == f ? "checkmark" : icon) }
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 9) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                TextField("Search", text: $search).focused($searching).submitLabel(.search).autocorrectionDisabled()
+                    .accessibilityIdentifier("messages.search")
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                        .buttonStyle(.plain).accessibilityLabel(Text("Clear"))
+                }
+            }
+            .padding(.horizontal, 14).frame(height: 44).barGlass(Capsule())
+            Button {
+                if searching { searching = false; search = "" } else { hideKeyboard(); composing = true }
+            } label: {
+                Image(systemName: searching ? "xmark" : "square.and.pencil").font(.system(size: 19)).foregroundStyle(Look.ink)
+                    .frame(width: 44, height: 44).contentShape(Circle())
+            }
+            .buttonStyle(.plain).barGlass(Circle())
+            .disabled(!searching && !model.linkState.isConnected)
+            .accessibilityLabel(searching ? Text("Cancel") : Text("New message"))
+            .accessibilityIdentifier("messages.compose")
+        }
+        .padding(.horizontal, 20).padding(.vertical, 8)
+    }
+
     private var searchHits: [Sms] {
         let q = search.lowercased()
         _ = q
         return model.data.sms.filter { SearchText.matches(search, names: [$0.body, model.name(for: $0.addr) ?? ""], numbers: [$0.addr]) }
             .sorted { $0.date > $1.date }.prefix(200).map { $0 }
+    }
+}
+
+extension View {
+    /// The material of iOS's own floating bars.
+    @ViewBuilder func barGlass<S: Shape>(_ shape: S) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26.0, *) { glassEffect(.regular.interactive(), in: shape) } else { background(.regularMaterial, in: shape) }
+        #else
+        background(.regularMaterial, in: shape)
+        #endif
     }
 }
 
@@ -341,6 +384,43 @@ struct ThreadView: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: Bool
     @State private var stickers = false
+    @State private var showInfo = false
+
+    /// The person's picture with the name under it, standing up into the bar between the arrow and the phone; the name opens
+    /// what can be done with the conversation.
+    private func header(_ name: String) -> some View {
+        VStack(spacing: -5) {
+            Avatar(name: name, photo: model.photo(for: address), size: 56)
+            Menu {
+                Button { focused = false; showInfo = true } label: { Label("Contact details", systemImage: "person.crop.circle") }
+                        let muted = model.isMuted(thread)
+                        Button { model.setMuted(thread, !muted) } label: {
+                            Label(muted ? "Show Alerts" : "Hide Alerts", systemImage: muted ? "bell" : "bell.slash")
+                        }
+                        let spam = model.isSpam(thread: thread)
+                        Button { model.markSpam(address, !spam) } label: {
+                            Label(spam ? "Not Spam" : "Move to Spam", systemImage: spam ? "tray.and.arrow.up" : "xmark.bin")
+                        }
+                        if model.isBlocked(address) {
+                            Button { model.setBlocked(address, false) } label: { Label("Unblock this Caller", systemImage: "hand.raised.slash") }
+                        } else {
+                            Button(role: .destructive) { confirmBlock = true } label: { Label("Block this Caller", systemImage: "hand.raised") }
+                        }
+                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Conversation", systemImage: "trash") }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(name).font(.v(.subheadline).weight(.semibold)).lineLimit(1)
+                    Image(systemName: "chevron.forward").font(.system(size: 10, weight: .bold)).foregroundStyle(.secondary)
+                }
+                .foregroundStyle(Look.ink).padding(.horizontal, 12).frame(height: 28).barGlass(Capsule())
+            }
+            .disabled(address.isEmpty)
+            .accessibilityIdentifier("thread.menu")
+        }
+        .frame(maxWidth: 220)
+        .padding(.top, -46).padding(.bottom, 6)
+        .frame(maxWidth: .infinity)
+    }
 
     private var address: String { model.messages(thread: thread).last?.addr ?? "" }
 
@@ -504,6 +584,11 @@ struct ThreadView: View {
                                sub: Binding(get: { sub }, set: { sub = $0; model.setPreferredSim($0, for: address) }))
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) { if !selecting { header(name) } }
+        .navigationDestination(isPresented: $showInfo) {
+            if let c = model.contact(for: address) { ContactDetailView(contact: c) }
+            else { CallInfoView(num: address, ids: model.data.recents.filter { PhoneNumber.matchKey($0.num) == PhoneNumber.matchKey(address) }.prefix(20).map(\.id), message: { _ in showInfo = false }) }
+        }
         .navigationBarBackButtonHidden(selecting)
         // Like Messages: no tab bar inside a conversation (it sat under the composer and the keyboard).
         .toolbar(.hidden, for: .tabBar)
@@ -520,13 +605,6 @@ struct ThreadView: View {
                 if selecting {
                     Text("\(chosen.count) Selected").font(.v(.headline))
                         .accessibilityIdentifier("thread.selectedCount")
-                } else {
-                    VStack(spacing: 1) {
-                        Avatar(name: name, photo: model.photo(for: address), size: 28)
-                        Text(name).font(.v(.caption2)).lineLimit(1)
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("thread.title")
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
@@ -540,26 +618,6 @@ struct ThreadView: View {
                 if selecting {
                     Button { finishSelecting() } label: { Text("Done").fontWeight(.semibold) }
                         .accessibilityIdentifier("thread.done")
-                } else {
-                    Menu {
-                        let muted = model.isMuted(thread)
-                        Color.clear.frame(width: 0, height: 0).onAppear { focused = false }
-                        Button { model.setMuted(thread, !muted) } label: {
-                            Label(muted ? "Show Alerts" : "Hide Alerts", systemImage: muted ? "bell" : "bell.slash")
-                        }
-                        let spam = model.isSpam(thread: thread)
-                        Button { model.markSpam(address, !spam) } label: {
-                            Label(spam ? "Not Spam" : "Move to Spam", systemImage: spam ? "tray.and.arrow.up" : "xmark.bin")
-                        }
-                        if model.isBlocked(address) {
-                            Button { model.setBlocked(address, false) } label: { Label("Unblock this Caller", systemImage: "hand.raised.slash") }
-                        } else {
-                            Button(role: .destructive) { confirmBlock = true } label: { Label("Block this Caller", systemImage: "hand.raised") }
-                        }
-                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete Conversation", systemImage: "trash") }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                    .disabled(!model.linkState.isConnected || address.isEmpty)
-                    .accessibilityIdentifier("thread.menu")
                 }
             }
         }
@@ -1014,6 +1072,7 @@ struct ComposeView: View {
     /// The SIM button was used here: the number typed afterwards no longer changes the SIM.
     @State private var simPicked = false
     private enum Field { case to, message }
+    @State private var choosing = false
     @FocusState private var field: Field?
 
     var body: some View { WithPerceptionTracking { bodyContent } }
@@ -1024,7 +1083,6 @@ struct ComposeView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 toRow
-                Divider()
                 // As the iPhone's Messages with two lines: which one the text goes out on, under "To:".
                 if model.sims.count > 1 {
                     HStack(spacing: 8) {
@@ -1032,8 +1090,7 @@ struct ComposeView: View {
                         SimPicker(sub: Binding(get: { sub }, set: { sub = $0; simPicked = true }))
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 16).padding(.vertical, 8)
-                    Divider()
+                    .font(.v(.subheadline)).padding(.horizontal, 34).padding(.bottom, 8)
                 }
                 if picked == nil && !to.isEmpty {
                     let suggestions = suggestions
@@ -1067,12 +1124,12 @@ struct ComposeView: View {
             }
             // The number of an existing conversation starts on that conversation's SIM, any other on Link › SIM for texts.
             .onChangeCompat(of: to) { n in if !simPicked { sub = model.preferredSim(for: n) } }
-            .navigationTitle("New message")
+            .navigationTitle("New Message")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Send") { send(text) }.disabled(!canSend)
+                    Button { done(nil) } label: { Image(systemName: "xmark") }
+                        .accessibilityLabel(Text("Cancel")).accessibilityIdentifier("compose.cancel")
                 }
             }
             .sheet(isPresented: $stickers) {
@@ -1112,9 +1169,19 @@ struct ComposeView: View {
                     .autocorrectionDisabled().focused($field, equals: .to)
                     .accessibilityIdentifier("compose.to")
                     .submitLabel(.next).onSubmit { field = .message }
+                Button { field = nil; choosing = true } label: {
+                    Image(systemName: "plus").font(.system(size: 14, weight: .semibold)).foregroundStyle(Look.ink)
+                        .frame(width: 30, height: 30).background(Look.fill, in: Circle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(Text("Contacts"))
             }
         }
-        .padding(.horizontal, 16).padding(.vertical, 12)
+        .padding(.leading, 16).padding(.trailing, 8).frame(minHeight: 46)
+        .background(Look.fill.opacity(0.5), in: Capsule())
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .sheet(isPresented: $choosing) {
+            ContactPicker { c in choosing = false; if let n = c.phones.first?.n { pick(name: c.name, number: n) } }.environment(\.appModel, AppModel.shared)
+        }
     }
 
     private func personRow(name: String?, number: String) -> some View {

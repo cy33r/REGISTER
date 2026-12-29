@@ -9,6 +9,7 @@ import app.tether.core.ext.TetherExtension
  * routes their messages from the fallback of its message switch and announces them in every status. An extension
  * whose id or types break the rules is refused at registration (logged), never half-registered.
  */
-fun phoneExtensions(@Suppress("UNUSED_PARAMETER") app: TetherApp): List<TetherExtension> = listOf(
+fun phoneExtensions(app: TetherApp): List<TetherExtension> = listOf(
     EchoExtension(),
+    app.share.extension,
 )

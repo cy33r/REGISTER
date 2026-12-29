@@ -177,6 +177,7 @@ object HelperMain {
         /** The user's "phone mic during bridged calls" and what this phone model remembers of the redirect modes and the mute. */
         @Volatile private var mic = MicPath.Setting.AUTO
         @Volatile private var redirectMemory: Map<MicPath.Redirect, MicPath.Verdict> = emptyMap()
+        private var routeMutes: MicConfig? = null
         @Volatile private var muteMemory: LocalMutes.Memory? = null
         /** An app that predates `muteMemory` said not to mute (setting "mute" after the mute broke the uplink). */
         @Volatile private var legacyNoMute = false
@@ -394,7 +395,8 @@ object HelperMain {
             val micCfg = MicConfig.of(cfg)
             mic = micCfg.mic
             redirectMemory = micCfg.redirect ?: emptyMap()
-            muteMemory = micCfg.muteMemory
+            routeMutes = micCfg
+            muteMemory = micCfg.forRoute(inject?.name)
             legacyNoMute = micCfg.legacyNoMute
             testLine = cfg.optBoolean("testLine")
             plan = LocalMutes.Plan.NONE; keptBlind = false
@@ -446,6 +448,8 @@ object HelperMain {
                 if (!tryLockFor(gen)) { cap?.stop(); inj?.stop(); if (fwd?.on == true) callFwdOff(CallForward.OffReason.CALL_END); return@Thread }
                 try {
                     capture = cap; inject = inj
+                    // A failed mute check on another route must not leave both microphones live.
+                    muteMemory = routeMutes?.forRoute(inj?.name)
                     injectTried.clear(); injectTried.addAll(injOpener.tried); injectOrder = injOrder
                     injectWhy = fwdWhy?.let { "call forwarding: $it" } ?: opened?.why ?: (if (injOrder.isEmpty() && CallAudio.uplinkUnwired) UplinkRoutes.UNWIRED_WHY
                         else if (injOrder.isEmpty()) "no inject method on this Android version" else "none opened: " + errs.filter { it.startsWith("inject:") }.joinToString("; "))
@@ -615,6 +619,7 @@ object HelperMain {
                     if (opened == null) opened = injectOpener(gen, rate, injectMs).run(listOf(old.name), errs)
                     val inj = opened?.path
                     inject = inj
+                    if (inj?.name != old.name) muteMemory = routeMutes?.forRoute(inj?.name)
                     inj?.let { i -> halts.add { i.halt() } }
                     injectSwitched = "${old.name} → ${inj?.name ?: "none"}: $why"
                     injectWhy = opened?.why ?: "none opened: " + errs.joinToString("; ")
@@ -1051,7 +1056,8 @@ object HelperMain {
                 val micCfg = MicConfig.of(req)
                 mic = micCfg.mic
                 micCfg.redirect?.let { redirectMemory = it }
-                muteMemory = micCfg.muteMemory
+                routeMutes = micCfg
+                muteMemory = micCfg.forRoute(inject?.name)
                 legacyNoMute = micCfg.legacyNoMute
                 if (pathsOpen) applyMic(rate)   // else the open thread applies it once the paths are open
             }
@@ -1217,13 +1223,18 @@ internal object Frames {
  * the mute, and whether an app from before `muteMemory` said not to mute ([legacyNoMute]).
  */
 internal data class MicConfig(val mic: MicPath.Setting, val redirect: Map<MicPath.Redirect, MicPath.Verdict>?,
-                              val muteMemory: LocalMutes.Memory?, val legacyNoMute: Boolean) {
+                              val muteMemory: LocalMutes.Memory?, val legacyNoMute: Boolean, private val routes: JSONObject? = null) {
+    /** Older apps send one result. An empty map deliberately forgets all routes, including on test calls. */
+    fun forRoute(route: String?): LocalMutes.Memory? =
+        if (routes == null) muteMemory else route?.let { LocalMutes.Memory.of(routes.optString(it)) }
+
+
     companion object {
         fun of(o: JSONObject) = MicConfig(
             MicPath.Setting.of(o.optString("mic").takeIf { o.has("mic") }, o.optBoolean("micMute", false)),
             if (o.has("redirect")) MicPath.memoryOf(o.optJSONObject("redirect")) else null,
             LocalMutes.Memory.of(o.optString("muteMemory").takeIf { o.has("muteMemory") }),
-            !o.has("muteMemory") && !o.optBoolean("micMute", true))
+            !o.has("muteMemory") && !o.optBoolean("micMute", true), o.optJSONObject("routeMutes"))
     }
 }
 

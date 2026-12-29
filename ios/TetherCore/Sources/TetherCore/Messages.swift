@@ -84,6 +84,19 @@ public struct Phone: Codable, Equatable, Hashable, Sendable {
     }
 }
 
+/// REGISTER: the rest of a contact's form: names apart, company, address, birthday (yyyy-MM-dd or --MM-dd) and note. In
+/// `contact.add` / `contact.update` an empty text clears its field and an absent one stays; `pic` (Base64 JPEG) is a new
+/// picture, "" takes it away.
+public struct ContactMore: Codable, Equatable, Hashable, Sendable {
+    public var first: String?; public var last: String?; public var company: String?; public var address: String?
+    public var birthday: String?; public var note: String?; public var pic: String?
+    public init(first: String? = nil, last: String? = nil, company: String? = nil, address: String? = nil, birthday: String? = nil,
+                note: String? = nil, pic: String? = nil) {
+        self.first = first; self.last = last; self.company = company; self.address = address
+        self.birthday = birthday; self.note = note; self.pic = pic
+    }
+}
+
 public struct Contact: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var id: Int64
     public var name: String
@@ -91,8 +104,10 @@ public struct Contact: Codable, Equatable, Hashable, Sendable, Identifiable {
     public var emails: [String]
     public var photo: String?
     public var starred: Bool
+    public var more: ContactMore?
 
-    public init(id: Int64, name: String, phones: [Phone], emails: [String] = [], photo: String? = nil, starred: Bool = false) {
+    public init(id: Int64, name: String, phones: [Phone], emails: [String] = [], photo: String? = nil, starred: Bool = false, more: ContactMore? = nil) {
+        self.more = more
         self.id = id; self.name = name; self.phones = phones; self.emails = emails
         self.photo = photo; self.starred = starred
     }
@@ -359,13 +374,14 @@ public struct ContactsBatch: Codable, Equatable, Sendable {
     }
 }
 public struct ContactAdd: Codable, Equatable, Sendable {
-    public var name: String; public var phones: [Phone]; public var emails: [String]
-    public init(name: String, phones: [Phone], emails: [String]) { self.name = name; self.phones = phones; self.emails = emails }
+    public var name: String; public var phones: [Phone]; public var emails: [String]; public var more: ContactMore?
+    public init(name: String, phones: [Phone], emails: [String], more: ContactMore? = nil) { self.more = more; self.name = name; self.phones = phones; self.emails = emails }
 }
 /// Replaces the name, phone numbers and e-mail addresses of an existing contact on the Android phone.
 public struct ContactUpdate: Codable, Equatable, Sendable {
-    public var id: Int64; public var name: String; public var phones: [Phone]; public var emails: [String]
-    public init(id: Int64, name: String, phones: [Phone], emails: [String]) {
+    public var id: Int64; public var name: String; public var phones: [Phone]; public var emails: [String]; public var more: ContactMore?
+    public init(id: Int64, name: String, phones: [Phone], emails: [String], more: ContactMore? = nil) {
+        self.more = more
         self.id = id; self.name = name; self.phones = phones; self.emails = emails
     }
 }

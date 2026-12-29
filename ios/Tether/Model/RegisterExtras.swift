@@ -136,16 +136,13 @@ final class WakeGrace: @unchecked Sendable {
 }
 
 extension SimInfo {
-    /// One name for a small button: the SIM's own, else its carrier's.
+    /// The SIM's one name everywhere, in capitals: its own, else its carrier's. A name that only wraps the carrier's
+    /// ("IR-MCI" of MCI) is the carrier's: "MCI", not "IR-MCI · MCI".
     var shortTitle: String {
-        let n = name.trimmingCharacters(in: .whitespaces), c = carrier.trimmingCharacters(in: .whitespaces)
-        return n.isEmpty ? (c.isEmpty ? "SIM \(slot + 1)" : c.uppercased()) : n.uppercased()
-    }
-
-    /// The SIM's own name and its carrier, once when they are the same ("IR-MCI", not "IR-MCI · IR-MCI").
-    var title: String {
         let n = name.trimmingCharacters(in: .whitespaces).uppercased(), c = carrier.trimmingCharacters(in: .whitespaces).uppercased()
         if n.isEmpty { return c.isEmpty ? "SIM \(slot + 1)" : c }
-        return c.isEmpty || c == n ? n : "\(n) · \(c)"
+        let words = n.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+        return !c.isEmpty && words.contains(c) ? c : n
     }
+    var title: String { shortTitle }
 }

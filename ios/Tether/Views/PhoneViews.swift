@@ -13,6 +13,8 @@ struct RecentsView: View {
     /// The line whose ⓘ was tapped.
     @State private var info: RecentGroup?
 
+    private func open(_ p: Router.Page) { withAnimation(.easeInOut(duration: 0.25)) { Router.shared.page = p } }
+
     private func message(_ num: String) {
         Router.shared.tab = .messages
         if let t = model.thread(for: num) { Router.shared.openThread = t } else { Router.shared.compose(to: num) }
@@ -38,7 +40,7 @@ struct RecentsView: View {
             // Seen only while the user can see it: a call missed in the background keeps its badge.
             .onChangeCompat(of: model.data.recents.first?.id) { _ in if Router.shared.tab == .recents && model.appActive { model.markRecentsSeen() } }
             .onChangeCompat(of: model.appActive) { on in if on && Router.shared.tab == .recents { model.markRecentsSeen() } }
-            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search name or number"))
+            .searchable(text: $search, placement: .navigationBarDrawer(displayMode: .always), prompt: Text("Search"))
             .overlay {
                 if !search.isEmpty && entries.isEmpty { EmptyStateView(searchText: search) }
             }
@@ -89,6 +91,16 @@ struct RecentsView: View {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if editMode.isEditing {
                         Button { withAnimation { editMode = .inactive; selected = [] } } label: { Text("Done").fontWeight(.semibold) }
+                    } else {
+                        Menu {
+                            Button { Router.shared.tab = .recents } label: { Label("Calls", systemImage: "checkmark") }
+                            Button { open(.voicemail) } label: { Label("Voicemail", systemImage: "recordingtape") }
+                            Button { open(.recordings) } label: { Label("Call recordings", systemImage: "waveform") }
+                            Button { open(.files) } label: { Label("Files", systemImage: "folder") }
+                            Divider()
+                            Button { open(.settings) } label: { Label("Settings and link", systemImage: "gearshape") }
+                        } label: { Image(systemName: "line.3.horizontal.decrease") }
+                        .accessibilityLabel(Text("More")).accessibilityIdentifier("recents.menu")
                     }
                 }
             }
@@ -101,12 +113,12 @@ struct RecentsView: View {
         let name = model.callName(e)
         return HStack(spacing: 12) {
                     HStack(spacing: 12) {
-                        Avatar(name: name, photo: model.photo(for: e.num), size: 42)
+                        Avatar(name: name, photo: model.photo(for: e.num), size: 45)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(name + (g.count > 1 ? " (\(Fa.number(g.count)))" : "")).font(.v(.body).weight(.semibold)).lineLimit(1)
                                 .foregroundStyle(missed ? Look.missed : Look.ink)
                             HStack(spacing: 5) {
-                                Image(systemName: CallKind.icon(e.type)).font(.system(size: 11))
+                                if e.type == 2 { Image(systemName: "arrow.up.forward").font(.system(size: 11, weight: .medium)) }
                                 if let sim = model.simName(e.sub) { Text(verbatim: sim).lineLimit(1) } else { Text(CallKind.title(e.type)) }
                             }
                             .font(.v(.subheadline)).foregroundStyle(.secondary)
@@ -121,7 +133,7 @@ struct RecentsView: View {
                     .accessibilityAddTraits(.isButton)
                     .accessibilityIdentifier("recent.\(e.id)")
                     if !editMode.isEditing {
-                        Button { info = g } label: { Image(systemName: "info.circle").font(.system(size: 21)).foregroundStyle(Look.accent) }
+                        Button { info = g } label: { InfoSign() }
                             .buttonStyle(.borderless)
                             .accessibilityLabel(Text("Call details"))
                             .accessibilityIdentifier("recent.info.\(e.id)")
@@ -198,6 +210,77 @@ struct RecentsView: View {
     }
 }
 
+/// The round ⓘ at the end of a line.
+struct InfoSign: View {
+    var body: some View {
+        Image(systemName: "info").font(.system(size: 16, weight: .semibold)).foregroundStyle(Look.accent)
+            .frame(width: 36, height: 36).background(Look.fill.opacity(0.6), in: Circle())
+    }
+}
+
+/// The Android phone's starred contacts, a tab of their own as in Phone: a tap calls, ⓘ opens the contact.
+struct FavouritesView: View {
+    @Environment(\.appModel) private var model
+    @State private var info: Contact?
+    @State private var adding = false
+    @State private var editMode: EditMode = .inactive
+
+    var body: some View { WithPerceptionTracking { bodyContent } }
+
+    @ViewBuilder private var bodyContent: some View {
+        NavigationStack {
+            List {
+                ForEach(model.favourites) { c in
+                    HStack(spacing: 12) {
+                        HStack(spacing: 12) {
+                            Avatar(name: c.name, photo: c.photo, size: 45)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(c.name).font(.v(.body).weight(.semibold)).lineLimit(1)
+                                if let p = c.phones.first {
+                                    HStack(spacing: 5) {
+                                        Image(systemName: "phone.fill").font(.system(size: 11))
+                                        Text(LocalizedStringKey(p.type.capitalized))
+                                    }
+                                    .font(.v(.subheadline)).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer(minLength: 4)
+                        }
+                        .contentShape(Rectangle())
+                        .onTapGesture { if !editMode.isEditing, let p = c.phones.first { model.call(p.n, rememberedFor: p.n) } }
+                        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
+                        if !editMode.isEditing {
+                            Button { info = c } label: { InfoSign() }.buttonStyle(.borderless)
+                                .accessibilityLabel(Text("Contact details")).accessibilityIdentifier("favourite.info.\(c.id)")
+                        }
+                    }
+                }
+                .onDelete { at in for c in at.map({ model.favourites[$0] }) { model.setStarred(c.id, false) } }
+            }
+            .listStyle(.plain)
+            .environment(\.editMode, $editMode)
+            .overlay { if model.favourites.isEmpty { EmptyStateView("No Favourites", systemImage: "star") } }
+            .navigationTitle("Favourites")
+            .navigationDestination(isPresented: Binding(get: { info != nil }, set: { if !$0 { info = nil } })) {
+                if let c = info { ContactDetailView(contact: c) }
+            }
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    Button(editMode.isEditing ? "Done" : "Edit") { withAnimation { editMode = editMode.isEditing ? .inactive : .active } }
+                        .disabled(model.favourites.isEmpty || !model.linkState.isConnected)
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    Button { adding = true } label: { Image(systemName: "plus") }
+                        .accessibilityLabel(Text("Add")).disabled(!model.linkState.isConnected)
+                }
+            }
+            .sheet(isPresented: $adding) {
+                ContactPicker { c in adding = false; model.setStarred(c.id, true) }.environment(\.appModel, AppModel.shared)
+            }
+        }
+    }
+}
+
 /// A call-log entry's kind, in signs and words.
 enum CallKind {
     static func icon(_ type: Int) -> String {
@@ -229,6 +312,7 @@ struct CallInfoView: View {
     let ids: [Int64]
     let message: (String) -> Void
     @State private var confirmBlock = false
+    @State private var saving: SaveNumber.Way?
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
@@ -256,6 +340,9 @@ struct CallInfoView: View {
             Section {
                 if let contact {
                     NavigationLink { ContactDetailView(contact: contact) } label: { Text("Contact details") }
+                } else if !num.isEmpty {
+                    Button("Create New Contact") { saving = .new }.disabled(!model.linkState.isConnected)
+                    Button("Add to Existing Contact") { saving = .existing }.disabled(!model.linkState.isConnected)
                 }
                 Button { UIPasteboard.general.string = num; model.flash(String(localized: "Copied")) } label: {
                     HStack {
@@ -275,6 +362,7 @@ struct CallInfoView: View {
             .disabled(!model.linkState.isConnected)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .modifier(SaveNumber(number: num, way: $saving))
         .confirmationDialog(name, isPresented: $confirmBlock, titleVisibility: .visible) {
             Button("Block Contact", role: .destructive) { model.setBlocked(num, true) }
         } message: {
@@ -329,6 +417,11 @@ struct KeypadView: View {
     /// The number and the place in it where the next key goes.
     @State private var typed = DialText()
     @State private var longPressedZero = false
+    @State private var showMore = false
+    @State private var askSim = false
+    /// The hold on Call asked for the SIM: the tap that ends it does not call.
+    @State private var heldCall = false
+    @State private var saving: SaveNumber.Way?
 
     private let keys = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], ["*", "0", "#"]]
     private var number: String { typed.text }
@@ -338,48 +431,55 @@ struct KeypadView: View {
     @ViewBuilder private var bodyContent: some View {
         let matches = self.matches
         GeometryReader { geo in
-            // The iPhone's round keys, smaller only where the screen is too low for them.
-            let gap: CGFloat = 13
-            let key = max(52, min(82, (geo.size.width - 2 * 26 - 48) / 3, (geo.size.height - 118 - 5 * gap) / 5))
+            // The iPhone's own measures (88-point keys on a 440-point screen), smaller only where the screen is too low.
+            let scale = min(1, geo.size.width / 440, (geo.size.height - 10) / 700)
+            let key = 88 * scale, column = 24 * scale, row = 20 * scale
             VStack(spacing: 0) {
-                // Contacts that fit what is typed, as many as the screen has room for.
-                ViewThatFits(in: .vertical) {
-                    matchRows(Array(matches.prefix(3)))
-                    matchRows(Array(matches.prefix(2)))
-                    matchRows(Array(matches.prefix(1)))
-                    Color.clear.frame(height: 0)
-                }
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                VStack(spacing: 0) {
-                    HStack(spacing: 8) {
-                        // As wide as the button, so the number stands in the middle.
-                        Color.clear.frame(width: 44, height: 1)
-                        NumberField(typed: $typed, format: model.formatted, pasted: paste)
-                            .frame(maxWidth: .infinity).frame(height: 54)
-                        // iOS's own button: pastes at once, without the "Allow Paste" question; grey while nothing is copied.
+                Spacer(minLength: 0)
+                NumberField(typed: $typed, format: model.formatted, pasted: paste)
+                    .frame(height: 52).padding(.horizontal, 30)
+                    .environment(\.layoutDirection, .leftToRight)
+                // Its room is always there, so nothing moves while typing.
+                ZStack(alignment: .top) {
+                    Color.clear
+                    if let name = model.name(for: number), !number.isEmpty {
+                        Text(name).font(.v(.title3)).foregroundStyle(Look.accent).lineLimit(1).frame(maxHeight: .infinity, alignment: .top)
+                    } else if number.isEmpty {
+                        // iOS's own button: pastes at once, without the "Allow Paste" question; only there while something can be.
                         PasteButton(payloadType: String.self) { strings in
                             DispatchQueue.main.async { paste(strings.joined(separator: "\n"), replacing: true) }
                         }
-                        .labelStyle(.iconOnly).buttonBorderShape(.capsule).controlSize(.small).tint(Look.paste)
-                        .frame(width: 44)
+                        .labelStyle(.titleAndIcon).buttonBorderShape(.capsule).controlSize(.small).tint(Color(.systemGray))
                         .accessibilityIdentifier("keypad.paste")
+                    } else if let first = matches.first {
+                        matchCard(first, more: matches.count - 1)
                     }
-                    .environment(\.layoutDirection, .leftToRight)
-                    // Always there, so the number does not jump when a name appears.
-                    Text(number.isEmpty ? " " : model.name(for: number) ?? " ")
-                        .font(.v(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .padding(.bottom, 14)
-                VStack(spacing: gap) {
+                .frame(width: key * 3 + column * 2, height: 88)
+                .padding(.bottom, 28 * scale)
+                VStack(spacing: row) {
                     ForEach(keys, id: \.self) { line in
-                        HStack(spacing: 26) { ForEach(line, id: \.self) { k in keyButton(k, size: key) } }
+                        HStack(spacing: column) { ForEach(line, id: \.self) { k in keyButton(k, size: key) } }
                     }
-                    bottomRow(size: key)
+                    bottomRow(size: key, gap: column).padding(.top, 5 * scale)
                 }
                 .environment(\.layoutDirection, .leftToRight)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, 24).padding(.bottom, 14)
             .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .sheet(isPresented: $showMore) {
+            NavigationStack {
+                List(matches) { m in Button { pick(m); showMore = false } label: { matchLine(m) }.buttonStyle(.plain) }
+                    .listStyle(.plain)
+                    .navigationTitle("Results").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button { showMore = false } label: { Image(systemName: "xmark") }.accessibilityLabel(Text("Close")) } }
+            }
+        }
+        .modifier(SaveNumber(number: number, way: $saving))
+        .confirmationDialog("Choose the SIM for this call.", isPresented: $askSim, titleVisibility: .visible) {
+            ForEach(model.sims) { sim in Button(sim.shortTitle) { place(sim.sub) }.accessibilityIdentifier("keypad.sim.\(sim.slot)") }
+            Button("Cancel", role: .cancel) {}
         }
         .background(Color(.systemBackground).ignoresSafeArea())
         .ignoresSafeArea(.keyboard)
@@ -400,11 +500,11 @@ struct KeypadView: View {
         var out: [Match] = []
         var seen = Set<String>()
         func add(_ name: String, _ num: String, _ range: Range<Int>?) {
-            guard out.count < 3, seen.insert(PhoneNumber.matchKey(num)).inserted else { return }
+            guard out.count < 200, seen.insert(PhoneNumber.matchKey(num)).inserted else { return }
             out.append(Match(name: name, number: num, range: range))
         }
-        for s in model.keypadIndex.suggestions(number) where s.kind == .name { if out.count == 3 { break }; add(s.name, s.number, s.nameRange) }
-        for e in DialMatches.find(number, in: model.dialIndex) { add(e.name, e.number, nil) }
+        for s in model.keypadIndex.suggestions(number) where s.kind == .name { add(s.name, s.number, s.nameRange) }
+        for e in DialMatches.find(number, in: model.dialIndex, limit: 200) { add(e.name, e.number, nil) }
         return out
     }
 
@@ -429,9 +529,9 @@ struct KeypadView: View {
 
     private func keyButton(_ k: String, size: CGFloat) -> some View {
         Button { if k == "0" && longPressedZero { longPressedZero = false } else { longPressedZero = false; typed.insert(k) } } label: {
-            KeyFace(key: k, size: size * 0.44).foregroundStyle(Look.ink)
+            KeyFace(key: k, size: size * 0.43).foregroundStyle(Look.ink)
                 .frame(width: size, height: size)
-                .background(Look.fill, in: Circle())
+                .background(Look.fill.opacity(0.7), in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -441,30 +541,44 @@ struct KeypadView: View {
         .simultaneousGesture(LongPressGesture().onEnded { _ in if k == "0" { typed.insert("+"); longPressedZero = true } })
     }
 
-    /// The green call button in the middle, or one per SIM: the call goes out with one tap, on a line that is plain to see.
-    private func bottomRow(size: CGFloat) -> some View {
-        let sims = Array(model.sims.sorted { $0.slot < $1.slot }.prefix(2))
-        return HStack(spacing: 26) {
-            if sims.count > 1 {
-                ForEach(sims) { sim in
-                    callButton(size: size, sub: sim.sub) {
-                        VStack(spacing: 3) {
-                            Image(systemName: "phone.fill").font(.system(size: size * 0.32))
-                            Text(verbatim: sim.shortTitle).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                        }
-                        .padding(.horizontal, 8)
-                    }
-                    .accessibilityLabel(Text("Call") + Text(verbatim: " " + sim.shortTitle))
-                    .accessibilityIdentifier("keypad.call.\(sim.slot)")
-                }
-            } else {
-                Color.clear.frame(width: size, height: size)
-                callButton(size: size, sub: model.keypadSim) { Image(systemName: "phone.fill").font(.system(size: size * 0.42)) }
-                    .accessibilityLabel(Text("Call"))
-                    .accessibilityIdentifier("keypad.call")
+    /// Add contact, the one green Call, and delete. A tap calls on the default SIM (its name stands on the button); with
+    /// two SIMs, holding it asks which one.
+    private func bottomRow(size: CGFloat, gap: CGFloat) -> some View {
+        let two = model.sims.count > 1
+        let off = number.isEmpty || !model.linkState.isConnected
+        return HStack(spacing: gap) {
+            Menu {
+                Button { saving = .existing } label: { Label("Add to Existing Contact", systemImage: "person.text.rectangle") }
+                Button { saving = .new } label: { Label("Create New Contact", systemImage: "plus") }
+            } label: {
+                Image(systemName: "person.crop.circle.badge.plus").font(.system(size: size * 0.29)).foregroundStyle(Look.ink)
+                    .frame(width: size, height: size).contentShape(Circle())
             }
+            .accessibilityLabel(Text("Add to Contacts")).accessibilityIdentifier("keypad.addContact")
+            .opacity(number.isEmpty || model.name(for: number) != nil ? 0 : 1)
+            .disabled(number.isEmpty || model.name(for: number) != nil || !model.linkState.isConnected)
+            Button { if heldCall { heldCall = false } else { startCall() } } label: {
+                VStack(spacing: 2) {
+                    Image(systemName: "phone.fill").font(.system(size: size * (two ? 0.34 : 0.4)))
+                    if two, let sim = defaultSim { Text(verbatim: sim.shortTitle).font(.system(size: 12, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.6) }
+                }
+                .padding(.horizontal, 6).foregroundStyle(.white)
+                .frame(width: size, height: size).background(Look.on, in: Circle()).contentShape(Circle())
+            }
+            .buttonStyle(.plain).opacity(off ? 0.55 : 1).disabled(off)
+            .simultaneousGesture(LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                guard two, !off else { return }
+                heldCall = true; askSim = true
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            })
+            .onChangeCompat(of: askSim) { up in if !up { heldCall = false } }
+            .accessibilityLabel(Text("Call") + Text(verbatim: two ? " " + (defaultSim?.shortTitle ?? "") : ""))
+            .accessibilityHint(two ? Text("Hold to choose the SIM") : Text(verbatim: ""))
+            .accessibilityAction(named: Text("Choose the SIM for this call.")) { if two, !off { askSim = true } }
+            .accessibilityIdentifier("keypad.call")
             Button { typed.deleteBack() } label: {
-                Image(systemName: "delete.left").font(.system(size: size * 0.32)).foregroundStyle(.secondary)
+                Image(systemName: "delete.backward.fill").font(.system(size: size * 0.29))
+                    .symbolRenderingMode(.palette).foregroundStyle(Look.ink, Look.fill)
                     .frame(width: size, height: size).contentShape(Circle())
                     .accessibilityLabel(Text("Delete"))
             }
@@ -478,6 +592,13 @@ struct KeypadView: View {
         }
     }
 
+    private var defaultSim: SimInfo? { model.sims.first { $0.sub == model.keypadSim } ?? model.sims.first }
+
+    /// Link › SIM for calls › "Ask every time" asks here as well.
+    private func startCall() {
+        if model.sims.count > 1, CallSimSetting.saved == .ask { askSim = true } else { place(model.keypadSim) }
+    }
+
     /// A number from a link the owner did not call yet (cancelled, or the Android phone was not connected).
     private func takeRouted() {
         guard let n = router.keypadNumber else { return }
@@ -487,40 +608,48 @@ struct KeypadView: View {
 
     /// A carrier code (*100#, *140*1#…) is a USSD request, answered in the USSD sheet, not a call: dialed as a call it ran
     /// on the Android phone's own screen and nothing came back here (owner, 2026-12-01).
-    private func callButton<L: View>(size: CGFloat, sub: Int?, @ViewBuilder label: () -> L) -> some View {
-        let off = number.isEmpty || !model.linkState.isConnected
-        return Button {
-            hideKeyboard()
-            if UssdCode.isValid(number) { model.startUssd(number, sub: sub) } else { model.dial(number, sub: sub) }
-            // REGISTER: the number goes once it is dialed (the call screen or the code's sheet has it now).
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { typed = DialText(); longPressedZero = false }
-        } label: {
-            label().foregroundStyle(.white)
-                .frame(width: size, height: size).background(Look.on, in: Circle())
-        }
-        .buttonStyle(.plain).opacity(off ? 0.45 : 1).disabled(off)
+    private func place(_ sub: Int?) {
+        guard !number.isEmpty else { return }
+        hideKeyboard()
+        if UssdCode.isValid(number) { model.startUssd(number, sub: sub) } else { model.dial(number, sub: sub) }
+        // REGISTER: the number goes once it is dialed (the call screen or the code's sheet has it now).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { typed = DialText(); longPressedZero = false }
     }
 
-    @ViewBuilder private func matchRows(_ list: [Match]) -> some View {
-        if list.isEmpty { Color.clear.frame(height: 0) } else {
-            VStack(spacing: 0) {
-                ForEach(list) { e in
-                    Button { typed = DialText(DialText.clean(e.number)) } label: {
-                        HStack(spacing: 12) {
-                            Avatar(name: e.name, photo: model.photo(for: e.number), size: 34)
-                            e.title.font(.v(.body)).foregroundStyle(Look.ink).lineLimit(1)
-                            Spacer(minLength: 8)
-                            Text(verbatim: model.formatted(e.number)).font(.v(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
-                                .environment(\.layoutDirection, .leftToRight)
-                        }
-                        .frame(height: 48).contentShape(Rectangle())
+    private func pick(_ m: Match) { typed = DialText(DialText.clean(m.number)) }
+
+    private func matchLine(_ m: Match) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: "person.crop.circle").font(.system(size: 20))
+            m.title.lineLimit(1)
+            Spacer(minLength: 8)
+            Text(verbatim: model.formatted(m.number)).lineLimit(1).layoutPriority(1).environment(\.layoutDirection, .leftToRight)
+        }
+        .font(.system(size: 16)).contentShape(Rectangle())
+    }
+
+    /// The best fit under the number, and how many more there are.
+    private func matchCard(_ m: Match, more: Int) -> some View {
+        VStack(spacing: 0) {
+            Button { pick(m) } label: { matchLine(m).foregroundStyle(.secondary).frame(maxHeight: .infinity) }
+                .buttonStyle(.plain).accessibilityIdentifier("keypad.match")
+            if more > 0 {
+                Divider()
+                Button { showMore = true } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "magnifyingglass").font(.system(size: 18)).frame(width: 22)
+                        Text("\(Fa.number(more)) More Results")
+                        Spacer(minLength: 0)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("keypad.match")
-                    Divider().padding(.leading, 46)
+                    .font(.system(size: 16)).foregroundStyle(.secondary).frame(maxHeight: .infinity).contentShape(Rectangle())
                 }
+                .buttonStyle(.plain).accessibilityIdentifier("keypad.more")
             }
         }
+        .padding(.horizontal, 15)
+        .frame(height: more > 0 ? 88 : 46)
+        .background(Look.fill.opacity(0.55), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     /// Only the number of a copied text. The button puts it in place of what is there, the menu at the cursor.

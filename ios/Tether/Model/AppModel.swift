@@ -221,7 +221,7 @@ final class AppModel {
 
     /// Add your extension here (one line), see docs/EXTENDING.md.
     private func registerExtensions() {
-        for e in [echo] as [TetherExtension] {
+        for e in [echo, ShareCenter.shared.share] as [TetherExtension] {
             do { try extensions.register(e) } catch { NSLog("[ext] not registered: %@", "\(error)") }
         }
         // An extension switched off after repeated failures: the Android phone learns it with a new sync.
@@ -390,7 +390,7 @@ final class AppModel {
     /// The SIM's own name ("Personal", "Work"), only when there are two SIMs (with one it says nothing).
     func simName(_ sub: Int?) -> String? {
         guard sims.count > 1, let sub, let sim = sims.first(where: { $0.sub == sub }) else { return nil }
-        return sim.name.isEmpty ? String(localized: "SIM \(sim.slot + 1)") : sim.name.uppercased()
+        return sim.shortTitle
     }
 
     func markRead(thread: Int64) {
@@ -733,8 +733,8 @@ final class AppModel {
         calls.startOutgoing(number: number, sub: sub)
     }
 
-    func addContact(name: String, phones: [Phone], emails: [String]) {
-        send(MsgType.contactAdd, ContactAdd(name: name, phones: phones, emails: emails), expectReply: true)
+    func addContact(name: String, phones: [Phone], emails: [String], more: ContactMore? = nil) {
+        send(MsgType.contactAdd, ContactAdd(name: name, phones: phones, emails: emails, more: more), expectReply: true)
     }
 
     func importContacts(_ contacts: [ImportContact]) {
@@ -773,13 +773,14 @@ final class AppModel {
         contactImport = nil
     }
 
-    func updateContact(id: Int64, name: String, phones: [Phone], emails: [String]) {
+    func updateContact(id: Int64, name: String, phones: [Phone], emails: [String], more: ContactMore? = nil) {
         // Show the edit at once; the Android phone's answer (and the re-sync it triggers) settles it.
         if let i = data.contacts.firstIndex(where: { $0.id == id }) {
             data.contacts[i].name = name; data.contacts[i].phones = phones; data.contacts[i].emails = emails
+            if let more { var m = more; m.pic = nil; data.contacts[i].more = m }
             rebuildIndex()
         }
-        send(MsgType.contactUpdate, ContactUpdate(id: id, name: name, phones: phones, emails: emails), expectReply: true)
+        send(MsgType.contactUpdate, ContactUpdate(id: id, name: name, phones: phones, emails: emails, more: more), expectReply: true)
     }
 
     /// Favourites: star / unstar on the Android phone (shown at once; the phone's answer re-syncs contacts).
@@ -980,6 +981,7 @@ final class AppModel {
             // service restarted meanwhile, our CallKit provider is set up again before the next call rings; with a
             // dead provider the red Decline did nothing and the call kept ringing.
             calls.checkCallKit()
+            refreshNet()
             // Paired and linked: ask for the microphone now, not when a call is answered from the lock screen.
             Microphone.askIfNeeded(paired: isPaired, foreground: appActive)
         }
@@ -1181,6 +1183,7 @@ final class AppModel {
                 } else { net = st }
                 // (A state pushed because the other client flipped a switch must not clear our own pending one.)
                 if h.re != nil { netPending = nil }
+                AutoInternet.shared.check()
             case MsgType.ussdResult:
                 receivedUssd(try Control.body(UssdResult.self, from: payload))
             case MsgType.phoneFinding:

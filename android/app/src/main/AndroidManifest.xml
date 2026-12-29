@@ -96,6 +96,21 @@
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
 
+        <!-- REGISTER: "Share › REGISTER" in any app: the file goes to the iPhone. -->
+        <activity
+            android:name=".ui.ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/share_target"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
+
         <!-- The screens below Home: pairing, settings, help and diagnostics. -->
         <activity android:name=".ui.PairActivity" android:exported="false" />
         <activity android:name=".ui.SettingsActivity" android:exported="false" />

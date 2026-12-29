@@ -32,6 +32,8 @@ struct InCallView: View {
                     }
                 }
                 .padding(.bottom, 28)
+                // The buttons stand where the iPhone's do, in every language.
+                .environment(\.layoutDirection, .leftToRight)
             }
             .padding(.horizontal, 26)
             .frame(maxWidth: 440)
@@ -64,9 +66,9 @@ struct InCallView: View {
                 .accessibilityIdentifier("incall.hide")
                 Spacer()
             }
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
+                if let sim = model.simName(call.sub) { Text(verbatim: sim); Text(verbatim: "·") }
                 CallStatusText(call: call)
-                if let sim = model.simName(call.sub) { Text(verbatim: "· " + sim) }
             }
             .font(.system(size: 19)).foregroundStyle(.white.opacity(0.75)).lineLimit(1)
             .accessibilityElement(children: .combine)
@@ -289,7 +291,7 @@ struct RoundFace: View {
                 .frame(width: Self.size, height: Self.size)
                 .foregroundStyle(on ? Color.black : Color.white)
                 .background(color ?? (on ? Color.white : Look.key), in: Circle())
-            Text(label).font(.system(size: 14)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+            Text(label).font(.system(size: 15)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity)
         .contentShape(Rectangle())

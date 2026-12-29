@@ -31,6 +31,11 @@ class AdbPairingTest {
         assertEquals("closed by peer", AdbPairing.shortReason(java.io.IOException("  closed \n by   peer ")))
     }
 
+    @Test fun successfulPairingDoesNotHideHelperFailure() {
+        assertEquals(Result.OK to null, AdbPairing.afterStart(null))
+        assertEquals(Result.PAIRED_NO_CONNECT to "adb not connected", AdbPairing.afterStart("adb not connected"))
+    }
+
     @Test fun eachResultHasItsMessage() {
         assertEquals(R.string.adb_paired to null, AdbPairing.message(Result.OK))
         assertEquals(R.string.adb_code_format to null, AdbPairing.message(Result.BAD_CODE))

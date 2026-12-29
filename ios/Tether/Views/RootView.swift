@@ -19,7 +19,6 @@ struct RootView: View {
 
     var body: some View { WithPerceptionTracking { bodyContent } }
 
-    @ObservedObject private var updates = UpdateCheck.shared
 
     @ViewBuilder private var bodyContent: some View {
         @Perception.Bindable var router = router
@@ -34,29 +33,39 @@ struct RootView: View {
             ReturnToCallBanner()
             RemoteCallBanner()
             LinkHealthBanner()
-            // Only in Link: elsewhere the app looks like the iPhone's own, and a lost link has its banner above.
-            if model.isPaired && router.tab == .link { StatusStrip() }
-            TabView(selection: $router.tab) {
-                RecentsView()
-                    .tabItem { Label("Recents", systemImage: "clock.fill") }
-                    .badge(model.missedCount)
-                    .tag(Router.Tab.recents)
-                ContactsView()
-                    .tabItem { Label("Contacts", systemImage: "person.crop.circle.fill") }
-                    .tag(Router.Tab.contacts)
-                KeypadView()
-                    .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
-                    .tag(Router.Tab.keypad)
-                MessagesView()
-                    .tabItem { Label("Messages", systemImage: "message.fill") }
-                    .badge(model.unreadTotal)
-                    .tag(Router.Tab.messages)
-                LinkView()
-                    .tabItem { Label("Link", systemImage: "antenna.radiowaves.left.and.right") }
-                    .badge(updates.hasNews ? 1 : 0)
-                    .tag(Router.Tab.link)
+            ZStack {
+                TabView(selection: $router.tab) {
+                    FavouritesView()
+                        .tabItem { Label("Favourites", systemImage: "star.fill") }
+                        .tag(Router.Tab.favourites)
+                    RecentsView()
+                        .tabItem { Label("Recents", systemImage: "clock.fill") }
+                        .badge(model.missedCount)
+                        .tag(Router.Tab.recents)
+                    ContactsView()
+                        .tabItem { Label("Contacts", systemImage: "person.crop.circle.fill") }
+                        .tag(Router.Tab.contacts)
+                    KeypadView()
+                        .tabItem { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
+                        .tag(Router.Tab.keypad)
+                    MessagesView()
+                        .tabItem { Label("Messages", systemImage: "message.fill") }
+                        .badge(model.unreadTotal)
+                        .tag(Router.Tab.messages)
+                }
+                // Over the tabs, but not a sheet: the call screen and the app's questions still open above it.
+                if let page = router.page {
+                    PageView(page: page) { withAnimation(.easeInOut(duration: 0.25)) { router.page = nil } }
+                        .background(Look.bg.ignoresSafeArea())
+                        .transition(.move(edge: .trailing))
+                        .zIndex(1)
+                }
             }
         }
+        // Going somewhere else in the app leaves the page.
+        .onChangeCompat(of: router.tab) { _ in router.page = nil }
+        .onChangeCompat(of: router.openThread) { t in if t != nil { router.page = nil } }
+        .onChangeCompat(of: showCall) { up in AppLock.shared.callScreen(up) }
         .overlay(alignment: .bottom) {
             if let err = model.lastError {
                 Text(err)
@@ -108,7 +117,7 @@ struct RootView: View {
         }
         // First launch: nothing to show until paired, so start on the Link tab with the setup steps.
         .onAppear {
-            if !model.isPaired && router.pairRequest == nil && router.dialRequest == nil { router.tab = .link }
+            if !model.isPaired && router.pairRequest == nil && router.dialRequest == nil { router.page = .settings }
             #if DEBUG
             // -TetherOpenURL <url>: open a link as if from outside (screenshots of the pairing question).
             let args = ProcessInfo.processInfo.arguments
@@ -128,8 +137,41 @@ struct RootView: View {
         .modifier(CallSimQuestion())
         .modifier(EmergencyQuestion())
         .tint(Color("AccentColor"))
+        // Every switch green, as in the iPhone's Settings (they took the tint above).
+        .toggleStyle(SwitchToggleStyle(tint: Look.on))
         .task {
-            if !model.isPaired { router.tab = .link }
+            if !model.isPaired { router.page = .settings }
+        }
+    }
+}
+
+/// The settings, the voicemail, the recordings or the files, with the way back to the tabs.
+private struct PageView: View {
+    let page: Router.Page
+    let close: () -> Void
+
+    var body: some View {
+        switch page {
+        case .settings:
+            VStack(spacing: 0) {
+                if AppModel.shared.isPaired { StatusStrip() }
+                LinkView(close: close)
+            }
+        case .voicemail: NavigationStack { VoicemailView().backButton(close) }
+        case .recordings: NavigationStack { RecordingsView().backButton(close) }
+        case .files: NavigationStack { FilesView().backButton(close) }
+        }
+    }
+}
+
+extension View {
+    /// The back arrow of a page that was not pushed. iOS mirrors it for Persian.
+    func backButton(_ close: @escaping () -> Void) -> some View {
+        toolbar {
+            ToolbarItem(placement: .navigationBarLeading) {
+                Button(action: close) { Image(systemName: "chevron.backward").fontWeight(.semibold) }
+                    .accessibilityLabel(Text("Back")).accessibilityIdentifier("page.back")
+            }
         }
     }
 }
@@ -180,7 +222,7 @@ struct StatusStrip: View {
                 ForEach(s.sims) { sim in SimStatus(sim: sim, showName: s.sims.count > 1) }
                 HStack(spacing: 2) {
                     Image(systemName: s.charging ? "battery.100.bolt" : batteryIcon(s.battery))
-                    Text("\(s.battery)%").font(.v(.caption2).monospacedDigit())
+                    Text(verbatim: Fa.percent(s.battery)).font(.v(.caption2).monospacedDigit())
                 }
                 .foregroundStyle(s.battery <= 15 && !s.charging ? .red : .secondary)
             }
@@ -235,7 +277,7 @@ struct SimStatus: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            if showName { Text(sim.name.uppercased()).font(.v(.caption2)).lineLimit(1) }
+            if showName { Text(verbatim: sim.shortTitle).font(.v(.caption2)).lineLimit(1) }
             if sim.hasService {
                 SignalBars(level: sim.signal)
                 if let n = sim.net { Text(n).font(.v(.caption2).weight(.semibold)) }
@@ -316,8 +358,7 @@ struct SimPicker: View {
     }
 
     private var label: String {
-        guard let sim = model.sims.first(where: { $0.sub == sub }) else { return String(localized: "SIM") }
-        return sim.name.isEmpty ? "SIM \(sim.slot + 1)" : sim.name.uppercased()
+        model.sims.first { $0.sub == sub }?.shortTitle ?? String(localized: "SIM")
     }
 }
 

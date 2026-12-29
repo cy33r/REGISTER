@@ -201,6 +201,11 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(dp(50), dp(50)))
         root.addView(head)
 
+        if (wirelessSetupCompleted() && !wirelessDebuggingDone() && !tcpDebuggingOn())
+            banner(R.drawable.ic_ui_wifi, getString(R.string.step_adb), getString(R.string.adb_revoked), getString(R.string.action_pair)) {
+                Adb.showPairingNotification(this)
+                runCatching { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
+            }
         // The link: its state on the bridge, then paired iPhones and pairing.
         hero()
         linkSection(card(null))
@@ -338,7 +343,7 @@ class MainActivity : Activity() {
             help = getString(R.string.help_battery)) {
             startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         })
-        val adbDone = Adb.hasSecureSettings(this) && app.prefs.getBoolean("adb_paired", false)
+        val adbDone = wirelessDebuggingDone()
         // Wireless debugging exists from Android 11; before that only TCP adb (below) can start the helper.
         if (android.os.Build.VERSION.SDK_INT >= 30) setup.addView(step(getString(R.string.step_n, 4, getString(R.string.step_adb)), adbDone, getString(R.string.action_pair),
             help = getString(R.string.help_adb)) {

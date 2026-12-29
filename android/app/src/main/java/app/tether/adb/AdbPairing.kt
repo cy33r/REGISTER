@@ -52,6 +52,10 @@ object AdbPairing {
     /** A result ends the flow; these leave the code field in the notification so the user can try again. */
     fun asksAgain(r: Result) = r != Result.OK && r != Result.PAIRED_NO_CONNECT
 
+    /** The helper reports failures as strings as well as exceptions. */
+    internal fun afterStart(error: String?): Pair<Result, String?> =
+        if (error == null) Result.OK to null else Result.PAIRED_NO_CONNECT to error.take(160)
+
     /** Runs the whole flow (on a background thread): pair, remember it, grant ourselves what we need, start the helper. */
     fun run(ctx: Context, code: String): Pair<Result, String?> {
         val app = ctx.applicationContext as TetherApp
@@ -66,9 +70,9 @@ object AdbPairing {
         app.prefs.edit().putBoolean("adb_paired", true).apply()
         return try {
             Adb.bootstrap(app)
-            app.hub.helper.ensureRunning()
+            val error = app.hub.helper.ensureRunning()
             app.hub.refresh()
-            Result.OK to null
+            afterStart(error)
         } catch (t: Throwable) {
             Log.w(Adb.TAG, "paired, but the first adb connection failed", t)
             Result.PAIRED_NO_CONNECT to shortReason(t)

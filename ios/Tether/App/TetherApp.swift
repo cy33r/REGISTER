@@ -39,7 +39,10 @@ final class Router {
     var tab: Tab = .messages
     var openThread: Int64?
 
-    enum Tab: Hashable { case recents, contacts, keypad, messages, link }
+    enum Tab: Hashable { case favourites, recents, contacts, keypad, messages }
+    /// What opens over the tabs from the menus of Recents and Messages, or from a notification.
+    enum Page: String, Identifiable { case settings, voicemail, recordings, files; var id: String { rawValue } }
+    var page: Page?
 
     func open(thread: Int64) {
         tab = .messages
@@ -79,7 +82,7 @@ final class Router {
     /// can open these, so they never dial or pair by themselves: the owner confirms.
     func open(url: URL) {
         if PairingCode.isPairLink(url.absoluteString) {
-            tab = .link
+            page = .settings
             // Never log the link: it holds the pairing token.
             if let code = PairingCode.parse(url.absoluteString) { pairRequest = PairRequest(code: code) }
             else { AppModel.shared.lastError = String(localized: "That pairing code is incomplete. Show a new code on the Android phone and scan it again.") }
@@ -153,7 +156,7 @@ struct TetherApp: App {
             .environment(\.font, .v(.body))
             .environment(\.locale, l.locale)
             .directionIfSwitched(l.direction)
-            .onAppear { AppTheme.apply(); UpdateCheck.shared.checkIfDue() }
+            .onAppear { AppLock.shared.start(); AutoInternet.shared.start(); AppTheme.apply(); UpdateCheck.shared.checkIfDue() }
             .onChangeCompat(of: theme) { _ in AppTheme.apply() }
             .environment(\.appModel, AppModel.shared)
             .environment(\.router, Router.shared)
@@ -162,8 +165,11 @@ struct TetherApp: App {
             .onContinueUserActivity("INStartAudioCallIntent") { Router.shared.continueActivity($0) }
             .onChangeCompat(of: phase) { p in
                 AppModel.shared.appActive = p == .active
+                AppLock.shared.phase(p)
                 if p == .active {
                     let m = AppModel.shared
+                    SigningReminder.schedule()
+                    AutoInternet.shared.check()
                     m.calls.checkCallKit()
                     m.requestSync()
                     Microphone.askIfNeeded(paired: m.isPaired, foreground: true)

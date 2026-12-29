@@ -28,6 +28,8 @@ enum Fa {
         Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond).locale(locale))
     }
 
+    static func percent(_ n: Int) -> String { number(n) + (AppLang.isFa ? "٪" : "%") }
+
     /// An integer in Persian digits.
     static func number(_ n: Int) -> String { n.formatted(.number.locale(locale)) }
 }
