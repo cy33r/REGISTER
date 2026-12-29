@@ -133,8 +133,6 @@ final class AppModel {
     /// Importing iPhone contacts into the Android phone (Contacts › Import from iPhone); nil when none is shown.
     private(set) var contactImport: ContactImportRun?
     @PerceptionIgnored private var importTimeout: Task<Void, Never>?
-    /// Conversations read while the link was down: thread → newest id read, sent on reconnect.
-    @PerceptionIgnored private var pendingRead: [Int64: SmsRead] = [:]
     /// Mobile data / hotspot / Bluetooth tethering on the Android phone; nil until first asked.
     var net: NetState?
     /// The switch that was just flipped and has not been confirmed yet ("data", "hotspot", "bt").
@@ -174,6 +172,14 @@ final class AppModel {
     private(set) var photoIndex: [String: String] = [:]
     /// Every number of the contacts, for the Keypad's suggestions.
     private(set) var dialIndex: [DialMatches.Entry] = []
+    /// The contacts' names spelled on the keys, built on first use after the contacts change.
+    @PerceptionIgnored private var keypadIndexCache: KeypadMatch.Index?
+    var keypadIndex: KeypadMatch.Index {
+        if let i = keypadIndexCache { return i }
+        let i = KeypadMatch.Index(data.contacts)
+        keypadIndexCache = i
+        return i
+    }
 
     private static func splitShared(_ snapshot: Snapshot) -> Snapshot {
         var d = snapshot; d.sms = SharedThreads.split(d.sms); return d
@@ -322,6 +328,17 @@ final class AppModel {
     func photo(for number: String) -> String? { photoIndex[PhoneNumber.matchKey(number)] }
     /// A contact's name, else the number in a left-to-right isolate (so "+98…" keeps its plus sign in Persian layout).
     func displayName(_ number: String) -> String { name(for: number) ?? (number.isEmpty ? String(localized: "Unknown") : "\u{2066}\(formatted(number))\u{2069}") }
+    /// Who a call was with: the contact's name now, else the call log's (Android sometimes keeps a blank one there,
+    /// and the line showed nobody at all), else the number.
+    func callName(_ e: CallEntry) -> String {
+        if let n = name(for: e.num), !n.trimmingCharacters(in: .whitespaces).isEmpty { return n }
+        if let n = e.name, !n.trimmingCharacters(in: .whitespaces).isEmpty { return n }
+        return e.num.isEmpty ? String(localized: "Unknown") : "\u{2066}\(formatted(e.num))\u{2069}"
+    }
+    func contact(for number: String) -> Contact? {
+        let key = PhoneNumber.matchKey(number)
+        return key.isEmpty ? nil : data.contacts.first { $0.phones.contains { PhoneNumber.matchKey($0.n) == key } }
+    }
     /// Country national numbers belong to: the default SIM's (from the Android phone), else this iPhone's region.
     var numberRegion: String? {
         let sim = sims.first(where: { $0.sub == status?.defaultSub && $0.country != nil }) ?? sims.first(where: { $0.country != nil })
@@ -390,12 +407,52 @@ final class AppModel {
             if newest > 0 {
                 let unread = mine.filter { $0.incoming && !$0.read && $0.id > 0 }.map(\.id)
                 let r = SmsRead(thread: SharedThreads.real(thread), upTo: newest, ids: unread.isEmpty ? nil : unread)
+                // Kept until the Android phone's own unread list says so: a read that got lost on the way is sent again.
+                var waiting = data.pendingRead ?? [:]
+                waiting[thread] = r
+                data.pendingRead = waiting
                 if linkState.isConnected { send(MsgType.smsRead, r) }
-                else { pendingRead[thread] = r }
             }
+            data.pendingUnread?[thread] = nil
             persist()
             Notifications.shared.updateBadge(unreadTotal + missedCount)
         }
+    }
+
+    /// The newest received text of a conversation becomes unread again, here and on the Android phone.
+    func markUnread(thread: Int64) {
+        guard let id = data.sms.filter({ $0.thread == thread && $0.incoming && $0.id > 0 }).map(\.id).max() else { return }
+        var waiting = data.pendingUnread ?? [:]
+        waiting[thread] = id
+        data.pendingUnread = waiting
+        data.pendingRead?[thread] = nil
+        showUnread(id, in: thread)
+        persist()
+        if linkState.isConnected { send(MsgType.smsUnread, SmsUnread(ids: [id], all: false)) }
+        Notifications.shared.updateBadge(unreadTotal + missedCount)
+    }
+
+    private func showUnread(_ id: Int64, in thread: Int64) {
+        guard let i = data.sms.firstIndex(where: { $0.id == id }) else { return }
+        data.sms[i].read = false
+        data.readUpTo[thread] = min(data.readUpTo[thread] ?? 0, id - 1)
+    }
+
+    /// The Android phone's list of unread texts settles what waited for it: a read it no longer lists, an unread it does.
+    /// True when something changed.
+    private func settleReads(_ u: SmsUnread) -> Bool {
+        var changed = false
+        for (thread, r) in data.pendingRead ?? [:] {
+            let ids = r.ids ?? data.sms.filter { $0.thread == thread && $0.incoming && $0.id > 0 && $0.id <= r.upTo }.map(\.id)
+            // Older than a capped list reaches (nil): nothing more to learn, so it does not wait for ever.
+            if !ids.contains(where: { u.isRead($0) == false }) { data.pendingRead?[thread] = nil; changed = true }
+        }
+        for (thread, id) in data.pendingUnread ?? [:] where u.ids.contains(id) || !data.sms.contains(where: { $0.id == id }) {
+            data.pendingUnread?[thread] = nil
+            showUnread(id, in: thread)
+            changed = true
+        }
+        return changed
     }
 
     /// Several conversations at once (Read All, or a selection in Messages): each as if it had been opened, and
@@ -462,7 +519,10 @@ final class AppModel {
         data.sms.removeAll { gone.contains($0.id) || hit($0.thread) }
         data.sms = SharedThreads.split(data.sms)
         smsIndex = [:]
-        for t in threads.union(thread.map { [$0] } ?? []) { data.readUpTo[t] = nil; Notifications.shared.clearSms(thread: t) }
+        for t in threads.union(thread.map { [$0] } ?? []) {
+            data.readUpTo[t] = nil; data.pendingRead?[t] = nil; data.pendingUnread?[t] = nil
+            Notifications.shared.clearSms(thread: t)
+        }
         if !ids.isEmpty { Notifications.shared.clearSms(ids: ids) }
         persist()
         Notifications.shared.updateBadge(unreadTotal + missedCount)
@@ -537,6 +597,7 @@ final class AppModel {
         }
         nameIndex = n
         dialIndex = dial
+        keypadIndexCache = nil
         derivedCache = nil   // a contact is never spam
         photoIndex = p
     }
@@ -560,7 +621,7 @@ final class AppModel {
     func resetForTests(_ snapshot: Snapshot = Snapshot()) {
         precondition(AppModel.runningTests)
         if linkState.isConnected { linkChanged(.searching) }
-        linkState = .unpaired; hasLiveStatus = false; sentForTests = nil; pendingRead = [:]
+        linkState = .unpaired; hasLiveStatus = false; sentForTests = nil
         activeCalls = [:]; remoteCalls = []; extensionPort.inCall = false
         data = snapshot
         pendingIds = SyncIds(sms: [], calls: []); incomingContacts = []; contactsPageStart = true
@@ -605,9 +666,9 @@ final class AppModel {
                                            codecs: CallAudio.supportedCodecs,
                                            client: ClientHello(kind: Platform.kind, name: Platform.clientName),
                                            caps: extensions.caps.isEmpty ? nil : extensions.caps))
-        // Conversations read while out of reach.
-        for (_, r) in pendingRead { send(MsgType.smsRead, r) }
-        pendingRead.removeAll()
+        // Read or marked unread while out of reach, or not confirmed by the Android phone yet.
+        for (_, r) in data.pendingRead ?? [:] { send(MsgType.smsRead, r) }
+        for (_, id) in data.pendingUnread ?? [:] { send(MsgType.smsUnread, SmsUnread(ids: [id], all: false)) }
         // Once: everything read on this device before read state was shared with the Android phone.
         if !UserDefaults.standard.bool(forKey: "readStateBackfilled") {
             UserDefaults.standard.set(true, forKey: "readStateBackfilled")
@@ -973,7 +1034,7 @@ final class AppModel {
                 let named = Set(r.ids ?? [])
                 let targets = Set(data.sms.filter { named.isEmpty ? SharedThreads.real($0.thread) == r.thread : named.contains($0.id) }.map(\.thread))
                 var changed = false
-                for t in targets.isEmpty ? [r.thread] : Array(targets) where (data.readUpTo[t] ?? 0) < r.upTo {
+                for t in targets.isEmpty ? [r.thread] : Array(targets) where (data.readUpTo[t] ?? 0) < r.upTo && data.pendingUnread?[t] == nil {
                     let upTo = named.isEmpty ? r.upTo : (data.sms.filter { $0.thread == t && named.contains($0.id) }.map(\.id).max() ?? 0)
                     guard upTo > (data.readUpTo[t] ?? 0) else { continue }
                     data.readUpTo[t] = upTo
@@ -988,7 +1049,9 @@ final class AppModel {
                 // Read on the Android phone itself (or the other device): unread marks and notifications follow.
                 let u = try Control.body(SmsUnread.self, from: payload)
                 var changed = Set<Int64>()
-                for i in data.sms.indices where data.sms[i].incoming && !data.sms[i].read && data.sms[i].id > 0 {
+                if settleReads(u) { persist(); Notifications.shared.updateBadge(unreadTotal + missedCount) }
+                let waiting = Set((data.pendingUnread ?? [:]).values)   // marked unread here, not on the Android phone yet
+                for i in data.sms.indices where !waiting.contains(data.sms[i].id) && data.sms[i].incoming && !data.sms[i].read && data.sms[i].id > 0 {
                     if u.isRead(data.sms[i].id) == true { data.sms[i].read = true; changed.insert(data.sms[i].thread) }
                 }
                 if !changed.isEmpty {
@@ -1074,7 +1137,7 @@ final class AppModel {
                 let known = data.recents.map(\.id).max() ?? 0
                 let fresh = Int64(Date().addingTimeInterval(-600).timeIntervalSince1970 * 1000)
                 for c in b.items where (c.type == 3) && c.id > known && c.date > fresh && !isBlocked(c.num) && !data.recents.isEmpty && !firstCallSync {
-                    Notifications.shared.showMissedCall(c, from: c.name ?? displayName(c.num), sim: simName(c.sub))
+                    Notifications.shared.showMissedCall(c, from: callName(c), sim: simName(c.sub))
                 }
                 var byId = Dictionary(uniqueKeysWithValues: data.recents.map { ($0.id, $0) })
                 for c in b.items { byId[c.id] = c }

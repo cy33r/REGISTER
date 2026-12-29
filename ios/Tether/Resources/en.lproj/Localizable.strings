@@ -490,3 +490,11 @@
 
 /* REGISTER 1.6.2 */
 "Number" = "NUMBER";
+
+/* 1.7.0 */
+"Outgoing call" = "OUTGOING CALL";
+"Missed call" = "MISSED CALL";
+"Call details" = "CALL DETAILS";
+"Contact details" = "CONTACT DETAILS";
+"From:" = "FROM:";
+"Mark as unread" = "MARK AS UNREAD";

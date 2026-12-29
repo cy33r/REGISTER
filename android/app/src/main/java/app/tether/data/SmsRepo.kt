@@ -126,6 +126,18 @@ class SmsRepo(private val ctx: Context) {
         -1
     }
 
+    /** REGISTER: "Mark as unread" on the iPhone. True when every one of these received texts is unread now. */
+    fun markUnreadIds(ids: List<Long>): Boolean = try {
+        val list = ids.filter { it > 0 }.take(200)
+        if (list.isNotEmpty()) {
+            val v = android.content.ContentValues().apply { put("read", 0) }
+            ctx.contentResolver.update(uri, v, "_id IN (${list.joinToString(",")}) AND type = 1", null)
+        }
+        list.isNotEmpty() && unreadCountIds(list) == list.size
+    } catch (t: Throwable) {
+        android.util.Log.w("Tether", "sms unread: ${t.message}"); false
+    }
+
     fun unreadCountIds(ids: List<Long>): Int = ids.filter { it > 0 }.chunked(200).sumOf { chunk ->
         try {
             ctx.contentResolver.query(uri, arrayOf("_id"), "_id IN (${chunk.joinToString(",")}) AND read = 0 AND type = 1", null, null)

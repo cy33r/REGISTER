@@ -187,7 +187,6 @@ struct RecordingsView: View {
 /// Link's first card: everything works, or what to do about what does not, in plain words.
 struct HealthSection: View {
     @Environment(\.appModel) private var model
-    @Environment(\.router) private var router
     @State private var notificationsOff = false
 
     private struct Problem: Identifiable { let icon: String; let text: LocalizedStringKey; var settings = false; var id: String { icon } }
@@ -218,30 +217,26 @@ struct HealthSection: View {
             let up = model.linkState.isConnected
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    BridgeView(linked: up, moving: router.tab == .link)
-                    HStack {
-                        Text("iPhone")
-                        Spacer()
-                        Text(verbatim: up ? "\(model.peerName) · \(Fa.number(model.status?.battery ?? 0))" + (AppLang.isFa ? "٪" : "%") : model.peerName)
-                    }
-                    .font(.v(.footnote).weight(.semibold)).foregroundStyle(Look.heroMuted).lineLimit(1)
-                    Text(list.isEmpty ? "Everything works" : up ? "Something needs a look" : "Not connected")
-                        .font(.v(.title2).weight(.bold)).foregroundStyle(.white)
-                    if list.isEmpty {
-                        Text("Calls, texts and sound are ready.").font(.v(.subheadline)).foregroundStyle(Look.heroMuted)
+                    Label {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(list.isEmpty ? "Everything works" : up ? "Something needs a look" : "Not connected").font(.v(.headline))
+                            Text(verbatim: up ? "\(model.peerName) · \(Fa.number(model.status?.battery ?? 0))" + (AppLang.isFa ? "٪" : "%") : model.peerName)
+                                .font(.v(.subheadline)).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                    } icon: {
+                        Image(systemName: list.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill").font(.title2)
+                            .foregroundStyle(list.isEmpty ? Look.on : up ? Color.orange : Look.end)
                     }
                     ForEach(list) { p in
                         VStack(alignment: .leading, spacing: 4) {
-                            Label { Text(p.text).font(.v(.subheadline)) } icon: { Image(systemName: p.icon).foregroundStyle(Look.mint) }
-                                .foregroundStyle(.white)
+                            Label { Text(p.text).font(.v(.subheadline)) } icon: { Image(systemName: p.icon).foregroundStyle(.secondary) }
                             if p.settings, let u = URL(string: UIApplication.openSettingsURLString) {
-                                Link("Open Settings", destination: u).font(.v(.footnote).weight(.semibold)).tint(Look.mint)
+                                Link("Open Settings", destination: u).font(.v(.footnote).weight(.semibold))
                             }
                         }
                     }
                 }
-                .padding(.vertical, 8)
-                .listRowBackground(Look.hero)
+                .padding(.vertical, 4)
             }
             .accessibilityIdentifier("link.health")
             .task(id: model.appActive) {

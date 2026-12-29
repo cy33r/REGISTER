@@ -36,14 +36,6 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
-	<key>UIAppFonts</key>
-	<array>
-		<string>Vazirmatn-Light.ttf</string>
-		<string>Vazirmatn-Regular.ttf</string>
-		<string>Vazirmatn-Medium.ttf</string>
-		<string>Vazirmatn-SemiBold.ttf</string>
-		<string>Vazirmatn-Bold.ttf</string>
-	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>TetherCommunicationNotifications</key>

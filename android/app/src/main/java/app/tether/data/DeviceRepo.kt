@@ -42,7 +42,7 @@ class CallLogRepo(private val ctx: Context, private val subs: SimRepo) {
                 putInt(android.content.ContentResolver.QUERY_ARG_LIMIT, cap)
             }
             ctx.contentResolver.query(CallLog.Calls.CONTENT_URI, cols, qa, null)?.use { c ->
-                while (out.size < cap && c.moveToNext()) out.add(CallEntry(c.getLong(0), c.getString(1) ?: "", c.getString(2), c.getLong(3),
+                while (out.size < cap && c.moveToNext()) out.add(CallEntry(c.getLong(0), c.getString(1) ?: "", c.getString(2)?.takeIf { it.isNotBlank() }, c.getLong(3),
                     c.getInt(4), c.getInt(5), subs.subForAccountId(c.getString(6))))
             }
         } catch (e: SecurityException) {

@@ -110,6 +110,17 @@ class HubTextsTest {
         assertTrue("never echoed to the client that read it", a.none(T.SMS_READ))
     }
 
+    /** REGISTER: "Mark as unread" on the iPhone: that text only, and the asking client gets the list as it is now. */
+    @Test fun unreadOnAClientMarksOnlyThatReceivedText() {
+        val one = Phone.sms("+10000000001", "one", read = true)
+        val two = Phone.sms("+10000000001", "two", read = true)
+        val c = FakeClient(app).connect(name = "Test A")
+        c.clear()
+        c.send(T.SMS_UNREAD, JSONObject().put("ids", JSONArray().put(two)).put("all", false), id = null)
+        assertEquals("[$two]", c.await(T.SMS_UNREAD).b.getJSONArray("ids").toString())
+        assertFalse(Phone.isRead(two)); assertTrue(Phone.isRead(one))
+    }
+
     /** REGISTER: the iPhone names the texts it read (one person's part of a thread shared by a bulk text). */
     @Test fun readByIdsMarksOnlyThoseTexts() {
         val mine = Phone.sms("+10000000001", "mine", read = false)

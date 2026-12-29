@@ -53,9 +53,6 @@ final class Router {
     /// A call waiting for its SIM (Link › SIM for calls › Ask every time): the dialog of `CallSimQuestion`.
     var simRequest: DialRequest?
 
-    /// The bar at the bottom is away (an open conversation, selecting messages).
-    var dockHidden = false
-
     /// REGISTER: an emergency number waiting for the owner's choice (EmergencyQuestion).
     var emergencyRequest: EmergencyRequest?
     struct EmergencyRequest: Identifiable, Equatable {
@@ -140,7 +137,7 @@ struct TetherApp: App {
     @AppStorage(AppLang.key) private var lang = AppLang.fa.rawValue
     @AppStorage(AppTheme.key) private var theme = AppTheme.system.rawValue
 
-    init() { AppLang.install(); AppFont.applyAppearance() }
+    init() { AppLang.install() }
 
     var body: some Scene {
         WindowGroup {
