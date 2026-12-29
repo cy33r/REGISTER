@@ -3,6 +3,7 @@ package app.tether.data
 import android.content.Context
 import app.tether.TetherApp
 import app.tether.adb.Adb
+import app.tether.link.LinkLog
 import android.os.Handler
 import android.os.Looper
 import android.telephony.SubscriptionManager
@@ -154,7 +155,7 @@ class UssdDialer(private val app: TetherApp) {
     private fun ui(what: String, key: String? = null, value: String? = null): JSONObject? =
         if (!helper.connected) null
         else helper.request("ui", 8, JSONObject().put("do", what).apply { key?.let { put(it, value) } }).let { r ->
-            if (r?.optBoolean("ok") == true) r else null.also { app.tether.link.LinkLog.add("carrier code: the helper could not $what: ${r?.optString("err") ?: "no answer"}") }
+            if (r?.optBoolean("ok") == true) r else null.also { LinkLog.add("carrier code: the helper could not $what: ${r?.optString("err") ?: "no answer"}") }
         }
 
     /** Whether the phone's USSD dialog can be read and answered now. */
@@ -247,7 +248,7 @@ class UssdDialer(private val app: TetherApp) {
         val deadline = android.os.SystemClock.elapsedRealtime() + ANSWER_MS
         val began = android.os.SystemClock.elapsedRealtime()
         val way = if (helper.connected) "the helper" else "adb"
-        fun log(what: String) = app.tether.link.LinkLog.add("carrier code: $what after %.1f s, read by $way".format((android.os.SystemClock.elapsedRealtime() - began) / 1000.0))
+        fun log(what: String) = LinkLog.add("carrier code: $what after %.1f s, read by $way".format((android.os.SystemClock.elapsedRealtime() - began) / 1000.0))
         val watch = AnswerWatch(previous, typed)
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
             Thread.sleep(300)
