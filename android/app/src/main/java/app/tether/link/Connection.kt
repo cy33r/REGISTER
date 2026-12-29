@@ -153,16 +153,20 @@ class Connection(val transport: Transport, private val keys: Keys, private val l
                 }
             }
             reader.append(b, 0, n)
+            var whole = false
             while (true) {
                 if (lenient && state == State.UP) {
                     val head = reader.peek(LinkDamage.HEAD)
                     if (head != null && !damage.plausible(head, session!!.recvCounter)) { damaged("damaged header"); break }
                 }
                 val r = try { reader.next() } catch (e: FramingException) { if (!lenient) throw e; damaged("framing: ${e.message}"); null } ?: break
+                whole = true
                 if (lenient && state == State.UP) { if (!openLenient(r)) break } else handle(r)
                 if (state == State.CLOSED) return
             }
-            partialSince = if (reader.pendingBytes == 0) 0L else partialSince.takeIf { it != 0L } ?: lastRx
+            // A record came whole: what waits now began just now. Counted from the first one, a file (its records back to
+            // back, so a read nearly always ends inside one) looked stuck after 10 s and ended the link (2026-12-29).
+            partialSince = if (reader.pendingBytes == 0) 0L else partialSince.takeIf { it != 0L && !whole } ?: lastRx
         } catch (e: FramingException) {
             close("framing: ${e.message}")
         } catch (e: HandshakeException) {

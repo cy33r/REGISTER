@@ -12,6 +12,9 @@ import java.util.Base64
  * - `.offer` request `{f, name, size, kind, meta?}` → `{f, ok, err?}`
  * - `.part` request `{f, at, d}` (Base64) → `{f, at}`: how many bytes the receiver has now
  * - `.cancel` `{f}`
+ * - `.wifi` request `{f, name, size, dir: "up"|"down", addrs?, port?, key?}` → `{f, ok, addrs?, port?, key?}`: a file
+ *   (any size) straight over Wi-Fi ([WifiFile]). The Android phone listens in both directions: to "up" (from the iPhone)
+ *   it answers where, with "down" it says so at once and `ok` means the iPhone came. Not possible: the parts above.
  * - `.vm` request `{on?, delay?}` → `{on, delay, greeting, ready}` (the phone's voicemail)
  *
  * One file at a time in each direction. Nothing is sent while a call has the link's audio.
@@ -32,11 +35,13 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
         /** The voicemail's settings, changed first when [change] names them. */
         fun voicemail(change: JSONObject): JSONObject
         fun linked() {}
+        /** The other phone asks for a file straight over Wi-Fi: [answer] once. */
+        fun wifi(ask: JSONObject, answer: (JSONObject) -> Unit) = answer(JSONObject().put("ok", false))
     }
 
     companion object {
         const val ID = "x.register.share"
-        const val OFFER = "$ID.offer"; const val PART = "$ID.part"; const val CANCEL = "$ID.cancel"; const val VM = "$ID.vm"
+        const val OFFER = "$ID.offer"; const val PART = "$ID.part"; const val CANCEL = "$ID.cancel"; const val VM = "$ID.vm"; const val WIFI = "$ID.wifi"
         const val MAX_SIZE = 10 * 1024 * 1024
         /** Raw bytes of one part: under the 16 KB an extension message may have. */
         const val PART_BYTES = 9_000
@@ -48,11 +53,21 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
     private class In(val o: Offer) { val data = java.io.ByteArrayOutputStream(o.size.coerceAtMost(1 shl 20)) }
 
     override val id = ID
-    override val types = setOf(OFFER, PART, CANCEL, VM)
+    override val types = setOf(OFFER, PART, CANCEL, VM, WIFI)
 
     private var session: ExtensionSession? = null
     private val queue = ArrayDeque<Out>()
     private var incoming: In? = null
+    private val asked = HashMap<Int, (JSONObject?) -> Unit>()
+
+    /** A call has the link's audio: files wait. */
+    val resting: Boolean @Synchronized get() = session?.link?.inCall == true
+
+    /** Asks the other phone for a file straight over Wi-Fi; [answer] gets null when it cannot (an older build) or went. */
+    fun askWifi(b: JSONObject, answer: (JSONObject?) -> Unit) {
+        val went = synchronized(this) { session?.request(WIFI, b)?.also { asked[it] = answer } }
+        if (went == null) answer(null)
+    }
 
     val linked: Boolean @Synchronized get() = session != null
     val busy: Boolean @Synchronized get() = queue.isNotEmpty()
@@ -79,11 +94,14 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
     }
 
     override fun onLink(session: ExtensionSession, up: Boolean) {
+        val left = ArrayList<(JSONObject?) -> Unit>()
         synchronized(this) {
+            if (!up) { left += asked.values; asked.clear() }
             if (up) { this.session = session } else if (this.session == session) { this.session = null; incoming = null }
             for (o in queue) { o.accepted = false; o.acked = 0; o.next = 0; o.at = 0 }
             if (up) pump()
         }
+        left.forEach { it(null) }
         if (up) host.linked()
     }
 
@@ -109,7 +127,11 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
     override fun onMessage(session: ExtensionSession, message: Message) {
         if (session.dry) return
         val b = message.b
-        if (message.re != null) { answered(message); return }
+        message.re?.let { re ->
+            val a = synchronized(this) { asked.remove(re) }
+            if (a != null) a(b.takeIf { message.t == WIFI }) else if (message.t != WIFI) answered(message)
+            return
+        }
         when (message.t) {
             OFFER -> {
                 val o = Offer(b.optString("f"), b.optString("name"), b.optInt("size", -1), b.optString("kind"), b.optJSONObject("meta"))
@@ -131,6 +153,7 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
                 session.reply(message, JSONObject().put("f", b.optString("f")).put("at", have))
             }
             CANCEL -> synchronized(this) { if (incoming?.o?.f == b.optString("f")) incoming = null }
+            WIFI -> host.wifi(b) { session.reply(message, it.put("f", b.optString("f"))) }
             VM -> session.reply(message, host.voicemail(b))
         }
     }

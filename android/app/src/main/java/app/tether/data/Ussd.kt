@@ -49,35 +49,17 @@ class Ussd(private val ctx: Context) {
 }
 
 /**
- * Which way a SIM's codes go (pure, tested). Android's background API ([Ussd]) stays the default: it needs no screen
- * and works while the phone is locked in a bag. A SIM whose carrier refused that API [REFUSALS] times in a row is
- * remembered, and its codes are dialed as the phone's own dialer does ([UssdDialer], needs Tether's adb). An answer
- * through the API sets the count back. Never both for one code: a code sent twice could buy a package twice.
+ * Which way codes go (pure, tested). REGISTER: dialed as the phone's own dialer does ([UssdDialer]) whenever REGISTER can
+ * read the phone's dialog: Android's background API ([Ussd]) knows no menus (`*1#` was "refused" twice,
+ * then met with 30 s of silence, 2026-12-29). The API is what is left without wireless debugging. Never
+ * both for one code: a code sent twice could buy a package twice.
  */
 object UssdRoute {
     const val REFUSED = "The carrier refused the code"
-    const val REFUSALS = 2
 
-    fun key(sub: Int?) = "ussd_refused_${sub ?: -1}"
-
-    /** Whether this SIM's codes are dialed: refused often enough, and Tether's adb can read the phone's dialog. */
-    fun dial(refusedInARow: Int, adb: Boolean) = adb && refusedInARow >= REFUSALS
-
-    /** The count after a background answer [r]: up on a refusal, 0 on an answer, unchanged otherwise (no service, a timeout). */
-    fun after(refusedInARow: Int, r: JSONObject): Int = when {
-        r.optBoolean("ok") -> 0
-        r.optString("err") == REFUSED -> refusedInARow + 1
-        else -> refusedInARow
-    }
-
-    /** What a client is told after a refusal ([count]: refusals in a row now, [adb]: Tether's adb is paired). */
-    fun refusedNote(count: Int, adb: Boolean): String = when {
-        !adb -> "$REFUSED. Some carriers answer only codes dialed on the phone: with Wireless debugging paired in REGISTER, " +
-            "REGISTER dials them after $REFUSALS refusals"
-        count >= REFUSALS -> "$REFUSED. Send it again: from now on REGISTER dials codes on this SIM as the phone's own dialer " +
-            "does and reads the answer from its screen"
-        else -> "$REFUSED. If it refuses once more, REGISTER dials codes on this SIM as the phone's own dialer does"
-    }
+    /** What a client is told after a refusal of the API ([adb]: wireless debugging is paired). */
+    fun refusedNote(adb: Boolean): String = if (adb) REFUSED else "$REFUSED. Some carriers answer only codes dialed on the phone: " +
+        "with Wireless debugging paired, REGISTER dials them there and reads the answer"
 }
 
 /**
@@ -104,6 +86,9 @@ object UssdScreen {
 
     /** What the menu's text field holds (a typed reply), or null without a field. */
     fun field(xml: String): String? = nodes(xml).firstOrNull { attr(it, "class") == "android.widget.EditText" }?.let { unescape(attr(it, "text")) }
+
+    /** "USSD code running…": a spinner, not an answer. */
+    fun running(xml: String): Boolean = nodes(xml).any { attr(it, "class").endsWith("ProgressBar") }
 
     /** Whether the dialog waits for a reply (a menu: it has a text field). */
     fun waitsForReply(xml: String): Boolean = nodes(xml).any { attr(it, "class") == "android.widget.EditText" }
@@ -164,15 +149,24 @@ class UssdDialer(private val app: TetherApp) {
             "tether:ussd-menu").apply { setReferenceCounted(false); acquire(MENU_SCREEN_MS) }
     }
 
-    /** Whether Tether's adb can drive the phone's USSD dialog now. */
-    fun available(): Boolean = runCatching { Adb.get(app).ensureConnected() }.getOrDefault(false)
+    /** The helper reads the dialog itself (helper UiReader); Tether's adb with uiautomator is the second way. */
+    private val helper get() = app.hub.helper
+    private fun ui(what: String, key: String? = null, value: String? = null): JSONObject? =
+        if (!helper.connected) null
+        else helper.request("ui", 8, JSONObject().put("do", what).apply { key?.let { put(it, value) } }).let { r ->
+            if (r?.optBoolean("ok") == true) r else null.also { app.tether.link.LinkLog.add("carrier code: the helper could not $what: ${r?.optString("err") ?: "no answer"}") }
+        }
+
+    /** Whether the phone's USSD dialog can be read and answered now. */
+    fun available(): Boolean = helper.connected || runCatching { Adb.get(app).ensureConnected() }.getOrDefault(false)
 
     private fun sh(cmd: String): String = app.adbShell(cmd)
     /**
      * The screen as uiautomator sees it, woken first (same shell command, no extra round trip): a locked phone's screen
      * goes off while the carrier's menu waits for the client's reply, and an off screen shows no dialog to read.
      */
-    private fun dump(): String =
+    private fun dump(): String = ui("read")?.optString("xml") ?: dumpOverAdb()
+    private fun dumpOverAdb(): String =
         runCatching { sh("input keyevent KEYCODE_WAKEUP; uiautomator dump $tmp >/dev/null 2>&1; cat $tmp; rm -f $tmp") }.getOrDefault("")
 
     /** [dump] until [ok] holds (the screen may still be waking and drawing the dialog again): at most [tries] reads. */
@@ -186,6 +180,10 @@ class UssdDialer(private val app: TetherApp) {
         return xml
     }
     private fun tap(p: Pair<Int, Int>) { sh("input tap ${p.first} ${p.second}") }
+    /** Presses the dialog's button [id]; [key] where it has none. */
+    private fun press(xml: String, id: String, key: String) {
+        if (ui("press", "id", id) == null) UssdScreen.centre(xml, id)?.let(::tap) ?: sh("input keyevent $key")
+    }
 
     /** `{ok, text?, err?, session?}` like [Ussd.send]; `session` true: a menu waits for [reply]. */
     @android.annotation.SuppressLint("MissingPermission")
@@ -193,8 +191,12 @@ class UssdDialer(private val app: TetherApp) {
         if (!UssdCode.valid(code)) return JSONObject().put("ok", false).put("err", "Not a carrier code (like *123#)")
         return try {
             // Dialogs left from before (an answer nobody closed, a menu that timed out) would be read as this answer:
-            // closed first, all of them, but only when the window list says one is open (it costs no screen dump).
-            repeat(3) { if (UssdScreen.openPhoneDialogs(sh("dumpsys window windows")) > 0) closeOpenDialog() }
+            // closed first, all of them. Over adb only when the window list says one is open (it costs no screen dump).
+            for (i in 0 until 4) {
+                if (!helper.connected && UssdScreen.openPhoneDialogs(sh("dumpsys window windows")) == 0) break
+                if (!closeOpenDialog()) break
+                Thread.sleep(300)
+            }
             val extras = android.os.Bundle()
             app.sims.accountFor(sub)?.let { extras.putParcelable(android.telecom.TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, it) }
             app.getSystemService(android.telecom.TelecomManager::class.java)
@@ -213,9 +215,8 @@ class UssdDialer(private val app: TetherApp) {
             val xml = dumpUntil { UssdScreen.centre(it, null) != null }
             val field = UssdScreen.centre(xml, null) ?: return JSONObject().put("ok", false).put("err", "No carrier menu is open (it may have timed out)")
             val before = UssdScreen.text(xml)
-            tap(field)
-            sh("input text '$text'")
-            UssdScreen.centre(dump(), "button1")?.let(::tap) ?: sh("input keyevent KEYCODE_ENTER")
+            if (ui("type", "text", text) == null) { tap(field); sh("input text '$text'") }
+            press(dump(), "button1", "KEYCODE_ENTER")
             await(before, text)
         } catch (t: Throwable) {
             JSONObject().put("ok", false).put("err", t.message ?: t.javaClass.simpleName)
@@ -225,42 +226,54 @@ class UssdDialer(private val app: TetherApp) {
     /** Closes an open menu (Cancel, else Back). */
     fun cancel() {
         holdScreen(false)
-        runCatching { UssdScreen.centre(dumpUntil(4) { UssdScreen.centre(it, "button2") != null }, "button2")?.let(::tap) ?: sh("input keyevent KEYCODE_BACK") }
+        runCatching { press(dumpUntil(4) { UssdScreen.centre(it, "button2") != null }, "button2", "KEYCODE_BACK") }
+        ui("end")
     }
 
     /** A USSD dialog still on the screen (a final answer, an error): closed with OK, else Back. */
-    private fun closeOpenDialog() {
+    private fun closeOpenDialog(): Boolean {
         val xml = dump()
-        if (UssdScreen.text(xml) == null) return
-        UssdScreen.centre(xml, if (UssdScreen.waitsForReply(xml)) "button2" else "button1")?.let(::tap) ?: sh("input keyevent KEYCODE_BACK")
+        if (UssdScreen.text(xml) == null) return false
+        press(xml, if (UssdScreen.waitsForReply(xml)) "button2" else "button1", "KEYCODE_BACK")
+        return true
     }
 
     /**
-     * Waits (at most 25 s) for the carrier's next answer ([AnswerWatch]); closes final answers. Reads every 0.3 s (a read
+     * Waits (at most [ANSWER_MS]) for the carrier's next answer ([AnswerWatch]); closes final answers. Reads every 0.3 s (a read
      * itself takes about a second), so the answer reaches the client soon after the Android phone shows it. Without an
      * answer, a dialog still open is closed: nothing would answer or close it later (the client offers no reply then).
      */
     private fun await(previous: String?, typed: String? = null): JSONObject {
-        val deadline = android.os.SystemClock.elapsedRealtime() + 25_000
+        val deadline = android.os.SystemClock.elapsedRealtime() + ANSWER_MS
+        val began = android.os.SystemClock.elapsedRealtime()
+        val way = if (helper.connected) "the helper" else "adb"
+        fun log(what: String) = app.tether.link.LinkLog.add("carrier code: $what after %.1f s, read by $way".format((android.os.SystemClock.elapsedRealtime() - began) / 1000.0))
         val watch = AnswerWatch(previous, typed)
         while (android.os.SystemClock.elapsedRealtime() < deadline) {
             Thread.sleep(300)
             val xml = dump()
+            if (UssdScreen.running(xml)) continue
             val text = watch.see(xml) ?: continue
-            if (UssdScreen.waitsForReply(xml)) { holdScreen(true); return JSONObject().put("ok", true).put("text", text).put("session", true) }
+            if (UssdScreen.waitsForReply(xml)) { log("menu"); holdScreen(true); return JSONObject().put("ok", true).put("text", text).put("session", true) }
+            log("answer")
             holdScreen(false)
-            UssdScreen.centre(xml, "button1")?.let(::tap) ?: sh("input keyevent KEYCODE_BACK")
+            press(xml, "button1", "KEYCODE_BACK")
+            ui("end")
             return JSONObject().put("ok", true).put("text", text)
         }
         holdScreen(false)
+        log("no answer")
         if (watch.last.isNotEmpty()) return JSONObject().put("ok", true).put("text", watch.last)
         runCatching { closeOpenDialog() }
-        return JSONObject().put("ok", false).put("err", "The carrier did not answer in 25 seconds")
+        ui("end")
+        return JSONObject().put("ok", false).put("err", "The carrier did not answer in 40 seconds")
     }
 
     companion object {
         /** How long the screen is held on for one open menu (carrier menus time out sooner). */
         const val MENU_SCREEN_MS = 120_000L
+        /** How long the carrier may take. */
+        const val ANSWER_MS = 40_000L
     }
 }
 

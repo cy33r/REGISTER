@@ -383,7 +383,7 @@
     <string name="share_channel">FILE SHARING</string>
     <string name="share_no_iphone">THE IPHONE IS NOT CONNECTED.</string>
     <string name="share_unreadable">THIS IS NOT A FILE, OR IT COULD NOT BE READ.</string>
-    <string name="share_too_big">THE FILE MUST BE UNDER 10 MB.</string>
+    <string name="share_too_big">FOR A FILE OVER 10 MB BOTH PHONES MUST BE ON THE SAME WI-FI.</string>
     <string name="share_started">SENDING TO THE IPHONE.</string>
     <string name="share_sending">SENDING %1$s</string>
     <string name="share_sent">%1$s IS ON THE IPHONE</string>

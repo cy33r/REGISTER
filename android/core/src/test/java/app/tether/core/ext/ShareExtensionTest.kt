@@ -64,6 +64,14 @@ class ShareExtensionTest {
         assertEquals("full", a.error); assertFalse(ea.busy); assertTrue(b.got.isEmpty())
     }
 
+    @Test fun aWifiQuestionIsAnsweredOrGivenUp() {
+        var heard: JSONObject? = null; var gone = false
+        join(); ea.askWifi(JSONObject().put("f", "f1").put("dir", "up")) { heard = it }; run()
+        assertEquals("a side without Wi-Fi says no", false, heard!!.getBoolean("ok")); assertEquals("f1", heard!!.getString("f"))
+        ea.askWifi(JSONObject().put("f", "f2")) { gone = it == null }; ra.linkDown(la)
+        assertTrue(gone)
+    }
+
     @Test fun nothingGoesOutDuringACall() {
         join(); la.inCall = true; ea.send(offer, bytes); run()
         assertTrue(b.got.isEmpty()); la.inCall = false; ea.tick(); run()

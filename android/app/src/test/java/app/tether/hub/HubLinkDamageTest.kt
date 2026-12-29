@@ -95,6 +95,22 @@ class HubLinkDamageTest {
         assertTrue(up())
     }
 
+    @Test fun recordsBackToBackAreNoStall() {
+        val c = FakeClient(app, packets = true).connect()
+        val p = List(3) { c.ping() }
+        val all = p.map { it.first.encoded() }
+        val conn = app.hub.conns.first { it.isUp }
+        // Every read ends inside the next record, as while a file comes: the wait counts from the newest one.
+        c.pipe.toPeerBytes(all[0] + all[1].copyOfRange(0, 10))
+        val first = conn.stalledMs()
+        Thread.sleep(120)
+        c.pipe.toPeerBytes(all[1].copyOfRange(10, all[1].size) + all[2].copyOfRange(0, 10))
+        assertTrue("$first then ${conn.stalledMs()} ms", conn.stalledMs() < 100)
+        c.pipe.toPeerBytes(all[2].copyOfRange(10, all[2].size))
+        c.await(T.PONG, p[2].second)
+        assertEquals(0L, conn.stalledMs())
+    }
+
     /** A ringing call the clients have seen; the count of call.state messages [c] got for it so far. */
     private fun ringing(c: FakeClient): Int {
         Phone.hubHearsCalls()

@@ -33,6 +33,8 @@ object HelperMain {
         const val DIAG = 17
         /** App → helper `{do: state|install|remove|reboot}`: the call-audio Magisk module (MagiskModule; answers INFO `{module: …}`). */
         const val MODULE = 18
+        /** App → helper `{do: read|press|type|end}`: the phone's carrier-code dialog (UiReader; answers INFO `{ui: …}`). */
+        const val UI = 19
     }
 
     @JvmStatic
@@ -329,6 +331,7 @@ object HelperMain {
                     F.LOCAL -> setMicMute(Frames.json(payload))
                     // Builds or checks the module (su, Magisk: seconds) on its own thread, never touching a call's audio.
                     F.MODULE -> { val req = Frames.json(payload); Thread({ info(JSONObject().put("module", MagiskModule.handle(req))) }, "module").start() }
+                    F.UI -> { val req = Frames.json(payload); Thread({ info(JSONObject().put("ui", UiReader.handle(req))) }, "ui").start() }
                     F.NET -> {   // {"what": "data"|"hotspot"|"bt", "on": bool} or {} to just read the state
                         val req = Frames.json(payload)
                         Thread({

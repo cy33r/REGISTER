@@ -25,7 +25,6 @@ import app.tether.telecom.FakeProgress
 import app.tether.telecom.TestConnectionService
 import org.json.JSONObject
 import app.tether.data.UssdCode
-import app.tether.data.UssdRoute
 import app.tether.data.ScheduleRules
 import java.io.IOException
 import java.util.concurrent.LinkedBlockingQueue
@@ -200,11 +199,8 @@ class DebugReceiver : BroadcastReceiver() {
         // ussd_test <code>: DRY. Validates the way ussd.send does and logs; nothing ever reaches the network.
         "ussd_test" -> intent.getStringExtra("code").orEmpty().let { c -> "valid=${UssdCode.valid(c)} sent=false" }
             .also { android.util.Log.i("Tether", "ussd_test (dry) $it") }
-        // ussd_route: state only (counts per SIM, never codes or answers): refusals in a row, and whether codes are dialed.
-        "ussd_route" -> app.prefs.all.filterKeys { it.startsWith("ussd_refused_") }.entries.joinToString(" ") { (k, v) ->
-            val n = (v as? Int) ?: 0
-            "sub${k.removePrefix("ussd_refused_")}=refused:$n,dial:${UssdRoute.dial(n, app.prefs.getBoolean("adb_paired", false))}"
-        }.ifEmpty { "no SIM refused (every code goes through Android's USSD API)" }
+        // ussd_route: state only: whether codes are dialed with the answer read by the helper, or go through Android's API.
+        "ussd_route" -> "helper=${app.hub.helper.connected} adbPaired=${app.prefs.getBoolean("adb_paired", false)}"
         // scheduled: state only (counts and times, never numbers or texts).
         "scheduled" -> app.scheduled.list().let { l -> val now = System.currentTimeMillis()
             "count=${l.size} failed=${l.count { it.err != null }} nextInMin=${ScheduleRules.next(l)?.let { (it - now) / 60_000 } ?: "-"}" }
