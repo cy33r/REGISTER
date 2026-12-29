@@ -13,11 +13,6 @@ on:
         description: "Leave empty: the version comes from the VERSION file"
         required: false
         default: ""
-      mac:
-        description: "Mac for the iPhone build (GitHub cancels it after 15 min without a free Mac: run again with another)"
-        type: choice
-        options: [macos-15, macos-26, macos-15-intel]
-        default: macos-15
 permissions:
   contents: read
 concurrency:
@@ -121,34 +116,60 @@ jobs:
           if-no-files-found: error
 
   apple:
-    name: iPhone app (unsigned) and Swift package
+    name: iPhone app (unsigned) and Swift package (${{ matrix.mac }})
     needs: check
-    # REGISTER: Apple silicon by default; Intel (2026-11-30, when Apple silicon was full) can be picked in Run workflow.
-    runs-on: ${{ github.event.inputs.mac || 'macos-15' }}
+    # REGISTER: GitHub is short of Macs, so every kind is asked at once; the first one free builds, a later one steps back.
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15-intel, macos-26-intel, macos-15, macos-26]
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 80
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      built: ${{ steps.done.outputs.built }}
     steps:
+      - name: First Mac or not
+        id: first
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Another Mac that got past this step and is building, or has built.
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" --jq '[.jobs[]
+            | select(.name | startswith("iPhone app")) | select(.name | contains("(${{ matrix.mac }})") | not)
+            | select(.status == "in_progress" or .conclusion == "success")
+            | select(any(.steps[]; .name == "First Mac or not" and .conclusion == "success"))] | length') || n=0
+          if [ "$n" = 0 ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "Another Mac has it."; fi
       - uses: actions/checkout@v7
+        if: steps.first.outputs.go == 'yes'
         with:
           ref: ${{ github.event_name == 'workflow_dispatch' && github.sha || env.TAG }}
       - name: Swift package TetherCore builds at this tag
+        if: steps.first.outputs.go == 'yes'
         working-directory: ios/TetherCore
         run: swift build -c release
       # An app linked against an older iOS SDK keeps that SDK's look on newer systems (iOS 18's on iOS 26 and 27),
       # whatever its deployment target. The IPA is built with the newest Xcode the runner has: the same file still
       # installs on iOS 16 and later, and each iOS version shows its own look.
       - name: Newest Xcode
+        if: steps.first.outputs.go == 'yes'
         run: |
           x=$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)
           echo "DEVELOPER_DIR=$x/Contents/Developer" >> "$GITHUB_ENV"
       - name: XcodeGen
+        if: steps.first.outputs.go == 'yes'
         run: brew install xcodegen && cd ios && xcodegen generate --quiet
       - name: iPhone app (Release, unsigned)
+        if: steps.first.outputs.go == 'yes'
         working-directory: ios
         run: >
           xcodebuild -project Tether.xcodeproj -scheme Tether -configuration Release
           -destination 'generic/platform=iOS' -derivedDataPath build-release -skipMacroValidation
           CODE_SIGNING_ALLOWED=NO build -quiet
       - name: Package the IPA
+        if: steps.first.outputs.go == 'yes'
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
@@ -160,14 +181,22 @@ jobs:
           cp -R "$app" work/Payload/
           (cd work && zip -qry "../dist/REGISTER-iPhone-$VERSION-unsigned.ipa" Payload)
       - uses: actions/upload-artifact@v7
+        if: steps.first.outputs.go == 'yes'
         with:
           name: ios
           path: dist/
           if-no-files-found: error
+          overwrite: true
+      - name: Built here
+        id: done
+        if: steps.first.outputs.go == 'yes'
+        run: echo "built=yes" >> "$GITHUB_OUTPUT"
 
   release:
     name: GitHub Release
     needs: [check, android, apple]
+    # One Mac is enough: the others may have found none.
+    if: always() && needs.android.result == 'success' && needs.apple.outputs.built == 'yes'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

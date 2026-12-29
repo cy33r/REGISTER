@@ -34,6 +34,7 @@ jobs:
           newest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW/runs" -f branch="$BRANCH" -F per_page=1 --jq '.workflow_runs[0].id')
           if [ "$newest" != "$RUN" ]; then say "A newer run replaced this one: nothing to do."; exit 0; fi
           jobs=$(gh api "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs')
+          if [ "$(jq '[.[] | select(.name == "GitHub Release" and .conclusion == "success")] | length' <<<"$jobs")" != 0 ]; then say "Released: one Mac was enough."; exit 0; fi
           # A job that ran and failed is a real error: a retry would only hide it.
           if [ "$(jq '[.[] | select(.conclusion == "failure")] | length' <<<"$jobs")" != 0 ]; then say "A job failed for real: not retried."; exit 0; fi
           starved=no
