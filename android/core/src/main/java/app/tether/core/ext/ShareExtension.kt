@@ -9,12 +9,14 @@ import java.util.Base64
  * REGISTER: `x.register.share`: files between the two phones, voicemail messages and the voicemail greeting, in small
  * pieces over the link that is there anyway (no Wi-Fi). Same rules on the iPhone (ShareExtension.swift).
  *
- * - `.offer` request `{f, name, size, kind, meta?}` → `{f, ok, err?}`
+ * - `.offer` request `{f, name, size, kind, meta?}` → `{f, ok, err?, at?}`: `at` bytes of it are here already (the link
+ *   dropped in the middle): it goes on from there
  * - `.part` request `{f, at, d}` (Base64) → `{f, at}`: how many bytes the receiver has now
  * - `.cancel` `{f}`
- * - `.wifi` request `{f, name, size, dir: "up"|"down", addrs?, port?, key?}` → `{f, ok, addrs?, port?, key?}`: a file
- *   (any size) straight over Wi-Fi ([WifiFile]). The Android phone listens in both directions: to "up" (from the iPhone)
- *   it answers where, with "down" it says so at once and `ok` means the iPhone came. Not possible: the parts above.
+ * - `.wifi` request `{f, name, size, dir: "up"|"down", addrs?, port?, key?}` → `{f, ok, at?, addrs?, port?, key?}`: a
+ *   file (any size) straight over Wi-Fi ([WifiFile]), "up" from the iPhone, "down" to it. Both phones listen and each
+ *   says where and with which key; the first connection is used. `at`: bytes the receiver kept of an earlier try. Not
+ *   possible: the parts above.
  * - `.vm` request `{on?, delay?}` → `{on, delay, greeting, ready}` (the phone's voicemail)
  *
  * One file at a time in each direction. Nothing is sent while a call has the link's audio.
@@ -97,7 +99,7 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
         val left = ArrayList<(JSONObject?) -> Unit>()
         synchronized(this) {
             if (!up) { left += asked.values; asked.clear() }
-            if (up) { this.session = session } else if (this.session == session) { this.session = null; incoming = null }
+            if (up) { this.session = session } else if (this.session == session) this.session = null   // what came of a file stays: it goes on from there
             for (o in queue) { o.accepted = false; o.acked = 0; o.next = 0; o.at = 0 }
             if (up) pump()
         }
@@ -136,8 +138,13 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
             OFFER -> {
                 val o = Offer(b.optString("f"), b.optString("name"), b.optInt("size", -1), b.optString("kind"), b.optJSONObject("meta"))
                 val why = if (o.f.isEmpty() || o.size !in 1..MAX_SIZE) "size" else host.accepts(o)
-                if (why == null) synchronized(this) { incoming = In(o) }
-                session.reply(message, JSONObject().put("f", o.f).put("ok", why == null).apply { why?.let { put("err", it) } })
+                val at = synchronized(this) {
+                    if (why != null) 0 else {
+                        if (incoming?.o.let { it?.f != o.f || it.size != o.size || it.kind != o.kind }) incoming = In(o)
+                        incoming!!.data.size()
+                    }
+                }
+                session.reply(message, JSONObject().put("f", o.f).put("ok", why == null).put("at", at).apply { why?.let { put("err", it) } })
             }
             PART -> {
                 var whole: Pair<Offer, ByteArray>? = null
@@ -166,7 +173,7 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
             out.at = clock()
             when {
                 m.t == T.ERROR -> { queue.removeFirst(); told = Triple(out.o, out.acked, m.b.optString("code", "failed")) }
-                m.t == OFFER -> if (m.b.optBoolean("ok")) out.accepted = true
+                m.t == OFFER -> if (m.b.optBoolean("ok")) { out.accepted = true; out.acked = m.b.optInt("at", 0).coerceIn(0, out.bytes.size); out.next = out.acked }
                     else { queue.removeFirst(); told = Triple(out.o, 0, m.b.optString("err", "refused")) }
                 m.t == PART -> {
                     val at = m.b.optInt("at", -1)

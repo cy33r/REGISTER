@@ -537,12 +537,8 @@
 "%lld seconds" = "%lld SECONDS";
 "Call audio is not ready on the Android phone, so the voicemail does not answer now." = "CALL AUDIO IS NOT READY ON THE ANDROID PHONE, SO THE VOICEMAIL DOES NOT ANSWER NOW.";
 "When you do not answer, the Android phone plays your greeting and records the caller. Your carrier's own voicemail must be off or slower." = "WHEN YOU DO NOT ANSWER, THE ANDROID PHONE PLAYS YOUR GREETING AND RECORDS THE CALLER. YOUR CARRIER'S OWN VOICEMAIL MUST BE OFF OR SLOWER.";
-"Record a new greeting" = "RECORD A NEW GREETING";
-"Record the greeting" = "RECORD THE GREETING";
 "The greeting is too short." = "THE GREETING IS TOO SHORT.";
-"Use this greeting" = "USE THIS GREETING";
 "Greeting" = "GREETING";
-"Say that the message is recorded, for example: “I cannot answer now. Please leave a message after the tone; it will be recorded.”" = "SAY THAT THE MESSAGE IS RECORDED, FOR EXAMPLE: “I CANNOT ANSWER NOW. PLEASE LEAVE A MESSAGE AFTER THE TONE; IT WILL BE RECORDED.”";
 "The voicemail needs REGISTER 1.8 on the Android phone, connected." = "THE VOICEMAIL NEEDS REGISTER 1.8 ON THE ANDROID PHONE, CONNECTED.";
 "No voicemail" = "NO VOICEMAIL";
 "Send a photo or video" = "SEND A PHOTO OR VIDEO";
@@ -561,3 +557,11 @@
 "Over Wi-Fi" = "OVER WI-FI";
 "Over Bluetooth" = "OVER BLUETOOTH";
 "Preparing…" = "PREPARING…";
+"Ready Persian greeting" = "READY PERSIAN GREETING";
+"Choose a sound file" = "CHOOSE A SOUND FILE";
+"Record in my own voice" = "RECORD IN MY OWN VOICE";
+"Listen to the greeting" = "LISTEN TO THE GREETING";
+"In use" = "IN USE";
+"In your own greeting say that the message is recorded. Half a minute at most." = "IN YOUR OWN GREETING SAY THAT THE MESSAGE IS RECORDED. HALF A MINUTE AT MOST.";
+"Looking for the way over Wi-Fi…" = "LOOKING FOR THE WAY OVER WI-FI…";
+"This sound could not be used. Choose one of at least a second." = "THIS SOUND COULD NOT BE USED. CHOOSE ONE OF AT LEAST A SECOND.";

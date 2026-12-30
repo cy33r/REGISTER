@@ -173,7 +173,14 @@ struct RecentsView: View {
         var id: Int64 { first.id }
     }
 
+    private struct RowsKey: Equatable { let calls: [CallEntry]; let day: Date }
+    @State private var rowsMemo = Memo<RowsKey, [RecentGroup]>()
     private var rows: [RecentGroup] {
+        let list = entries
+        return rowsMemo(RowsKey(calls: list, day: Calendar.current.startOfDay(for: Date()))) { grouped(list) }
+    }
+
+    private func grouped(_ entries: [CallEntry]) -> [RecentGroup] {
         let cal = Fa.calendar
         var out: [RecentGroup] = []
         var day: DateComponents?

@@ -85,12 +85,23 @@ class SmsRepoTest {
         assertEquals(listOf(m2), Phone.smsIds())
     }
 
+    /** A reset app: its first look finds the whole history, none of it new. */
+    @Test fun theHistoryIsNeverNew() {
+        repeat(5) { Phone.sms("+10000000001", "old $it", date = 1000L + it) }
+        val seen = ArrayList<String>()
+        repo.poll { seen += it.body }; repo.poll { seen += it.body }
+        assertTrue("$seen", seen.isEmpty())
+        Phone.sms("+10000000001", "new", date = System.currentTimeMillis())
+        repo.poll { seen += it.body }
+        assertEquals(listOf("new"), seen)
+    }
+
     @Test fun pollAdvancesLastPushedAndSendChecksInputsAndDryRun() {
         val existing = Phone.sms("+10000000001", "old")
         val firstNew = Phone.sms("+10000000001", "second")
         val seen = ArrayList<Long>()
         repo.poll { seen += it.id }
-        // poll() starts from lastPushed.coerceAtLeast(1) (since > 1 when nothing was pushed yet).
+        // Nothing pushed yet: only the newest, and only when it just came.
         assertEquals(listOf(firstNew), seen)
         assertTrue(existing !in seen)
 

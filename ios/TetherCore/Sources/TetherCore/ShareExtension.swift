@@ -3,9 +3,10 @@ import Foundation
 /// REGISTER: `x.register.share`: files between the two phones, voicemail messages and the voicemail greeting, in small
 /// pieces over the link that is there anyway (no Wi-Fi). Same rules on the Android phone (ShareExtension.kt).
 ///
-/// `.offer` request `{f, name, size, kind, meta?}` → `{f, ok, err?}`; `.part` request `{f, at, d}` (Base64) → `{f, at}`: how
+/// `.offer` request `{f, name, size, kind, meta?}` → `{f, ok, err?, at?}` (`at` bytes of it are here already); `.part` request `{f, at, d}` (Base64) → `{f, at}`: how
 /// many bytes the receiver has now; `.cancel` `{f}`; `.vm` request `{on?, delay?}` → `{on, delay, greeting, ready}`.
-/// `.wifi` request: a file of any size straight over Wi-Fi (`WifiFile`); the parts are what is left without it.
+/// `.wifi` request: a file of any size straight over Wi-Fi (`WifiFile`), each phone saying where it listens; the parts are
+/// what is left without it.
 /// One file at a time in each direction. Nothing is sent while a call has the link's audio.
 public final class ShareExtension: TetherExtension {
     public struct Meta: Codable, Equatable, Sendable {
@@ -19,14 +20,15 @@ public final class ShareExtension: TetherExtension {
             self.f = f; self.name = name; self.size = size; self.kind = kind; self.meta = meta
         }
     }
-    struct OfferReply: Codable { var f: String; var ok: Bool; var err: String? }
+    struct OfferReply: Codable { var f: String; var ok: Bool; var err: String?; var at: Int? }
     struct Part: Codable { var f: String; var at: Int; var d: String }
     struct PartReply: Codable { var f: String; var at: Int }
     struct Cancel: Codable { var f: String }
-    /// `dir` "up" (from this iPhone: the answer says where) or "down" (the Android phone says where; `ok` = connected).
+    /// `dir` "up" (from this iPhone) or "down". `addrs`, `port`, `key`: where the phone that says it listens. `at`: bytes
+    /// the receiver kept of an earlier try.
     public struct Wifi: Codable, Equatable, Sendable {
         public var f: String; public var name: String?; public var size: Int?; public var dir: String?
-        public var ok: Bool?; public var addrs: [String]?; public var port: Int?; public var key: Data?
+        public var ok: Bool?; public var addrs: [String]?; public var port: Int?; public var key: Data?; public var at: Int?
         public init(f: String, name: String? = nil, size: Int? = nil, dir: String? = nil, ok: Bool? = nil) {
             self.f = f; self.name = name; self.size = size; self.dir = dir; self.ok = ok
         }
@@ -109,7 +111,8 @@ public final class ShareExtension: TetherExtension {
 
     public func linkChanged(_ session: ExtensionSession, up: Bool) {
         self.session = up ? session : nil
-        if !up { incoming = nil; let left = asked.values; asked = [:]; left.forEach { $0(nil) } }
+        // What came of a file stays: it goes on from there.
+        if !up { let left = asked.values; asked = [:]; left.forEach { $0(nil) } }
         for o in queue { o.accepted = false; o.acked = 0; o.next = 0; o.at = 0 }
         if up { pump() }
         linked(up)
@@ -142,8 +145,8 @@ public final class ShareExtension: TetherExtension {
         case Self.offer:
             let o = try message.body(Offer.self)
             let why = o.f.isEmpty || o.size < 1 || o.size > Self.maxSize ? "size" : accepts(o)
-            if why == nil { incoming = (o, Data()) }
-            session.reply(to: message, OfferReply(f: o.f, ok: why == nil, err: why))
+            if why == nil, incoming?.o.f != o.f || incoming?.o.size != o.size || incoming?.o.kind != o.kind { incoming = (o, Data()) }
+            session.reply(to: message, OfferReply(f: o.f, ok: why == nil, err: why, at: why == nil ? incoming?.data.count : nil))
         case Self.part:
             let p = try message.body(Part.self)
             var have = -1
@@ -169,7 +172,7 @@ public final class ShareExtension: TetherExtension {
         case Self.offer:
             let r = try m.body(OfferReply.self)
             guard r.f == out.o.f else { return }
-            if r.ok { out.accepted = true } else { queue.removeFirst(); told = (0, r.err ?? "refused") }
+            if r.ok { out.accepted = true; out.acked = min(max(0, r.at ?? 0), out.bytes.count); out.next = out.acked } else { queue.removeFirst(); told = (0, r.err ?? "refused") }
         case Self.part:
             let r = try m.body(PartReply.self)
             guard r.f == out.o.f else { return }

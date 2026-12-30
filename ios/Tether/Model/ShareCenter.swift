@@ -9,7 +9,8 @@ final class ShareCenter: ObservableObject {
     static let shared = ShareCenter()
 
     struct Voice: Identifiable, Equatable { let url: URL; let number: String; let date: Date; var id: URL { url } }
-    struct Going: Equatable { let f: String; let name: String; let part: Double; var wifi = false }
+    enum Way { case looking, wifi, bluetooth }
+    struct Going: Equatable { let f: String; let name: String; let part: Double; var way = Way.looking }
     private struct Out { let f = UUID().uuidString.lowercased(); let name: String; let url: URL; let size: Int }
 
     let share = ShareExtension()
@@ -25,7 +26,8 @@ final class ShareCenter: ObservableObject {
     private var outbox: [Out] = []
     private var sender: Task<Void, Never>?
     private var wifiRun: Task<Wifi, Never>?
-    private static let reachedKey = "register.wifi.reached"
+    /// Turned on before there was a greeting: on as soon as the ready one is over there.
+    private var turnOn = false
     private static let freshKey = "register.voicemail.new"
 
     private static func folder(_ name: String) -> URL {
@@ -80,7 +82,7 @@ final class ShareCenter: ObservableObject {
         sender = Task {
             UIApplication.shared.isIdleTimerDisabled = true
             while let next = outbox.first {
-                await deliver(next)
+                await kept { await deliver(next) }
                 drop(next.url)
                 outbox.removeAll { $0.f == next.f }
             }
@@ -89,66 +91,93 @@ final class ShareCenter: ObservableObject {
         }
     }
 
-    /// Straight over Wi-Fi, else (up to 10 MB) over Bluetooth.
+    /// Straight over Wi-Fi, else (up to 10 MB) over Bluetooth. Broken off in the middle (iOS stops an app that was left for
+    /// a while), it goes on where it stopped once the app is back.
     private func deliver(_ o: Out) async {
-        going = Going(f: o.f, name: o.name, part: 0)
-        let run = Task { await overWifi(o) }
-        wifiRun = run
-        let how = await run.value
-        wifiRun = nil
-        guard outbox.contains(where: { $0.f == o.f }) else { return }   // cancelled
-        switch how {
-        case .sent: AppModel.shared.flash(String(localized: "Sent to the Android phone"))
-        case .broke where o.size > ShareExtension.maxSize: AppModel.shared.lastError = String(localized: "The file was not sent.")
-        case .none where o.size > ShareExtension.maxSize:
-            AppModel.shared.lastError = String(localized: "For a file over 10 MB both phones must be on the same Wi-Fi.")
-        default:
-            guard let d = try? Data(contentsOf: o.url) else { return }
-            put(ShareExtension.Offer(f: o.f, name: o.name, size: d.count, kind: "file"), d)
-            while share.busy { try? await Task.sleep(nanoseconds: 500_000_000) }
+        var how = Wifi.none, far = 0.0, stuck = 0
+        repeat {
+            if how == .broke {
+                while waits(o), !linked || !AppModel.shared.appActive { try? await Task.sleep(nanoseconds: 1_000_000_000) }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                guard waits(o) else { return }
+            }
+            if going?.f != o.f { going = Going(f: o.f, name: o.name, part: 0) }
+            let run = Task { await overWifi(o) }
+            wifiRun = run
+            let now = await run.value
+            wifiRun = nil
+            guard waits(o) else { return }   // cancelled
+            // No way after a part of it went: the Wi-Fi is just coming back.
+            how = now == .none && far > 0 ? .broke : now
+            let part = going?.f == o.f ? going?.part ?? 0 : 0
+            if part > far { far = part; stuck = 0 } else { stuck += 1 }
+        } while how == .broke && stuck < 4
+        if how == .sent { AppModel.shared.flash(String(localized: "Sent to the Android phone")); return }
+        guard o.size <= ShareExtension.maxSize else {
+            AppModel.shared.lastError = how == .none ? String(localized: "For a file over 10 MB both phones must be on the same Wi-Fi.")
+                : String(localized: "The file was not sent.")
+            return
         }
+        guard let d = try? Data(contentsOf: o.url) else { return }
+        going = Going(f: o.f, name: o.name, part: 0, way: .bluetooth)
+        put(ShareExtension.Offer(f: o.f, name: o.name, size: d.count, kind: "file"), d)
+        while share.busy { try? await Task.sleep(nanoseconds: 500_000_000) }
     }
+
+    /// Not cancelled.
+    private func waits(_ o: Out) -> Bool { outbox.contains { $0.f == o.f } }
 
     private enum Wifi { case sent, none, broke }
 
     private func overWifi(_ o: Out) async -> Wifi {
-        let ask = ShareExtension.Wifi(f: o.f, name: o.name, size: o.size, dir: "up")
-        let where_: ShareExtension.Wifi? = await withCheckedContinuation { c in
+        let door = await WifiDoor.open(o.f)
+        defer { door?.close() }
+        var ask = ShareExtension.Wifi(f: o.f, name: o.name, size: o.size, dir: "up")
+        tell(door, in: &ask)
+        let place: ShareExtension.Wifi? = await withCheckedContinuation { c in
             var told = false
             func tell(_ w: ShareExtension.Wifi?) { if !told { told = true; c.resume(returning: w) } }
             share.askWifi(ask) { tell($0) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 10) { tell(nil) }
         }
-        guard let pipe = await reach(where_, f: o.f) else { AppEvents.shared.add("file: no way over Wi-Fi (ok \(where_?.ok ?? false))"); return .none }
-        defer { pipe.close() }
-        return await kept {
-            do {
-                try await pipe.send(o.url, size: o.size, rest: { await self.share.resting }) { at in await self.at(o.f, o.name, at, o.size) }
-                AppEvents.shared.add("file sent over Wi-Fi: \(o.size / 1024) KB")
-                return .sent
-            } catch { AppEvents.shared.add("file over Wi-Fi broke off: \(error)"); return .broke }
+        guard let place, place.ok != false else {
+            AppEvents.shared.add("file: no Wi-Fi way (\(place == nil ? "no answer" : "the Android phone has no Wi-Fi"))"); return .none
         }
+        guard let pipe = await meet(place, door) else { return .none }
+        defer { pipe.close() }
+        let from = min(max(0, place.at ?? 0), o.size)
+        do {
+            try await pipe.send(o.url, size: o.size, from: from, rest: { await self.share.resting }) { at in await self.at(o.f, o.name, at, o.size) }
+            AppEvents.shared.add("file sent over Wi-Fi: \(o.size / 1024) KB\(from > 0 ? ", went on at \(from / 1024) KB" : "")")
+            return .sent
+        } catch { AppEvents.shared.add("file over Wi-Fi broke off: \(error)"); return .broke }
     }
 
-    /// The first time iOS asks for the local network: then there is time for the answer.
-    private func reach(_ w: ShareExtension.Wifi?, f: String) async -> WifiPipe? {
-        guard let w, w.ok != false, let hosts = w.addrs, let port = w.port, let key = w.key else { return nil }
-        let pipe = await WifiPipe.open(hosts: hosts, port: port, key: key, f: f, seconds: UserDefaults.standard.bool(forKey: Self.reachedKey) ? 8 : 30)
-        if pipe != nil { UserDefaults.standard.set(true, forKey: Self.reachedKey) }
+    private func tell(_ door: WifiDoor?, in w: inout ShareExtension.Wifi) {
+        let mine = WifiDoor.addresses
+        guard let door, !mine.isEmpty else { return }
+        w.addrs = mine; w.port = door.port; w.key = door.key
+    }
+
+    private func meet(_ w: ShareExtension.Wifi, _ door: WifiDoor?) async -> WifiPipe? {
+        let pipe = await WifiPipe.meet(w.f, door: door, hosts: w.addrs ?? [], port: w.port ?? 0, key: w.key ?? Data(), seconds: 12)
+        if pipe == nil { AppEvents.shared.add("file: no way over Wi-Fi (own door \(door != nil && !WifiDoor.addresses.isEmpty), theirs \(w.addrs?.count ?? 0))") }
         return pipe
     }
 
-    /// iOS lets a started transfer run on for a while after the app is left.
+    /// iOS lets what was started run on for a while after the app is left, and ends an app that does not say when it is over.
     private func kept<T>(_ work: () async -> T) async -> T {
-        let id = UIApplication.shared.beginBackgroundTask()
-        defer { if id != .invalid { UIApplication.shared.endBackgroundTask(id) } }
+        var id = UIBackgroundTaskIdentifier.invalid
+        func end() { if id != .invalid { UIApplication.shared.endBackgroundTask(id); id = .invalid } }
+        id = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolatedCompat { end() } }
+        defer { end() }
         return await work()
     }
 
     private func at(_ f: String, _ name: String, _ n: Int, _ size: Int) {
         let part = Double(n) / Double(size)
         if let g = going, g.f == f, part - g.part < 0.01, part < 1 { return }
-        going = Going(f: f, name: name, part: part, wifi: true)
+        going = Going(f: f, name: name, part: part, way: .wifi)
     }
 
     private func drop(_ u: URL) { try? FileManager.default.removeItem(at: u) }
@@ -158,23 +187,66 @@ final class ShareCenter: ObservableObject {
         guard w.dir == "down", let size = w.size, size > 0 else { answer(.init(f: w.f, ok: false)); return }
         Task {
             await kept {
-                guard let pipe = await reach(w, f: w.f) else { answer(.init(f: w.f, ok: false)); return }
-                answer(.init(f: w.f, ok: true))
+                let name = w.name ?? "file"
+                // Kept when it breaks off: the next try goes on from there.
+                let part = FileManager.default.temporaryDirectory.appendingPathComponent("part-" + w.f.filter { $0.isLetter || $0.isNumber || $0 == "-" })
+                var have = (try? FileManager.default.attributesOfItem(atPath: part.path)[.size] as? Int) ?? 0
+                if have > size { drop(part); have = 0 }
+                let door = await WifiDoor.open(w.f)
+                defer { door?.close() }
+                var reply = ShareExtension.Wifi(f: w.f, ok: true)
+                reply.at = have
+                tell(door, in: &reply)
+                answer(reply)
+                guard let pipe = await meet(w, door) else { return }
                 defer { pipe.close() }
-                let name = w.name ?? "file", tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
                 do {
-                    try await pipe.receive(into: tmp, size: size) { at in await self.at(w.f, name, at, size) }
+                    try await pipe.receive(into: part, size: size, from: have) { at in await self.at(w.f, name, at, size) }
                     let url = place(name)
-                    try FileManager.default.moveItem(at: tmp, to: url)
-                    try await pipe.stored()
+                    try FileManager.default.moveItem(at: part, to: url)
+                    try? await pipe.stored()
                     arrived(url, w.f)
-                } catch { drop(tmp); AppEvents.shared.add("file from the Android phone broke off: \(error)") }
+                } catch { AppEvents.shared.add("file from the Android phone broke off: \(error)") }
                 if going?.f == w.f { going = nil }
             }
         }
     }
 
-    func sendGreeting(_ ulaw: Data) { put(ShareExtension.Offer(name: "greeting", size: ulaw.count, kind: "greeting"), ulaw) }
+    // MARK: the voicemail's greeting
+
+    enum GreetingKind: String { case ready, file, own }
+    /// Which one the Android phone has (as chosen here).
+    @Published private(set) var greetingKind = GreetingKind(rawValue: UserDefaults.standard.string(forKey: "register.greeting") ?? "")
+    private var greetingSent: GreetingKind?
+    /// The greeting chosen last, to listen to.
+    static var greetingFile: URL { voiceFolder.appendingPathComponent("greeting.wave") }
+    var hasGreeting: Bool { FileManager.default.fileExists(atPath: Self.greetingFile.path) }
+
+    /// On without a greeting takes the ready one first.
+    func setVoicemail(on: Bool) {
+        turnOn = on && voicemail?.greeting != true
+        if turnOn { useReadyGreeting() } else { share.setVoicemail(.init(on: on)) }
+    }
+
+    func useReadyGreeting() {
+        guard let u = Bundle.main.url(forResource: "greeting-fa", withExtension: "ulaw"), let d = try? Data(contentsOf: u) else { return }
+        send(greeting: d, .ready)
+    }
+
+    func useGreeting(file: URL, _ kind: GreetingKind) {
+        Task {
+            let d = await Task.detached { GreetingSound.ulaw(file) }.value
+            if let d { send(greeting: d, kind) }
+            else { AppModel.shared.lastError = kind == .own ? String(localized: "The greeting is too short.") : String(localized: "This sound could not be used. Choose one of at least a second.") }
+        }
+    }
+
+    private func send(greeting d: Data, _ kind: GreetingKind) {
+        guard linked else { AppModel.shared.lastError = String(localized: "The Android phone is not connected."); return }
+        try? PhoneSound.wav(d).write(to: Self.greetingFile)
+        greetingSent = kind
+        put(ShareExtension.Offer(name: "greeting", size: d.count, kind: "greeting"), d)
+    }
 
     func cancel() {
         guard let g = going else { return }
@@ -183,7 +255,7 @@ final class ShareCenter: ObservableObject {
     }
 
     private func put(_ o: ShareExtension.Offer, _ d: Data) {
-        if going == nil { going = Going(f: o.f, name: o.name, part: 0) }
+        if going == nil { going = Going(f: o.f, name: o.name, part: 0, way: .bluetooth) }
         share.send(o, d)
         watch()
     }
@@ -199,14 +271,18 @@ final class ShareCenter: ObservableObject {
 
     private func moved(_ o: ShareExtension.Offer, _ sent: Int, _ err: String?) {
         if let err {
-            going = nil
+            going = nil; turnOn = false
             AppEvents.shared.add("file to the Android phone failed: \(err)")
             AppModel.shared.lastError = String(localized: "The file was not sent.")
         } else if sent >= o.size {
             going = nil
-            if o.kind == "greeting" { share.setVoicemail(); AppModel.shared.flash(String(localized: "Greeting saved")) }
-            else { AppModel.shared.flash(String(localized: "Sent to the Android phone")) }
-        } else { going = Going(f: o.f, name: o.name, part: Double(sent) / Double(o.size)) }
+            if o.kind == "greeting" {
+                greetingKind = greetingSent
+                UserDefaults.standard.set(greetingSent?.rawValue, forKey: "register.greeting")
+                share.setVoicemail(turnOn ? .init(on: true) : .init()); turnOn = false
+                AppModel.shared.flash(String(localized: "Greeting saved"))
+            } else { AppModel.shared.flash(String(localized: "Sent to the Android phone")) }
+        } else { going = Going(f: o.f, name: o.name, part: Double(sent) / Double(o.size), way: .bluetooth) }
     }
 
     // MARK: from the Android phone
@@ -255,7 +331,7 @@ final class ShareCenter: ObservableObject {
     func delete(_ u: URL) { try? FileManager.default.removeItem(at: u); setFresh(fresh.subtracting([u.lastPathComponent])); reload() }
 }
 
-/// The voicemail's greeting in the owner's own voice, as the phone network carries sound (8 kHz).
+/// The voicemail's greeting in the owner's own voice.
 @MainActor
 final class GreetingRecorder: NSObject, ObservableObject {
     @Published private(set) var since: Date?
@@ -271,7 +347,7 @@ final class GreetingRecorder: NSObject, ObservableObject {
         try? AVAudioSession.sharedInstance().setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
         try? AVAudioSession.sharedInstance().setActive(true)
         guard let r = try? AVAudioRecorder(url: Self.url, settings: [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: PhoneSound.rate, AVNumberOfChannelsKey: 1,
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16_000, AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]), r.record() else { return }
         recorder = r; recorded = nil; since = Date()
         let begun = since
@@ -283,12 +359,32 @@ final class GreetingRecorder: NSObject, ObservableObject {
         r.stop(); recorder = nil; since = nil; recorded = Self.url
         if AppModel.shared.callScreen == nil { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
     }
+}
 
-    /// What was recorded, as µ-law; nil when it is too short to be a greeting.
-    func ulaw() -> Data? {
-        guard let u = recorded, let f = try? AVAudioFile(forReading: u, commonFormat: .pcmFormatInt16, interleaved: true),
-              let b = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: AVAudioFrameCount(f.length)),
-              (try? f.read(into: b)) != nil, let p = b.int16ChannelData, Int(b.frameLength) >= 2 * PhoneSound.rate else { return nil }
-        return Data((0..<Int(b.frameLength)).map { G711.encode(p[0][$0]) })
+/// Any sound file iOS reads as a greeting: mono, 8 kHz µ-law, half a minute at most.
+enum GreetingSound {
+    static let longest = 30
+
+    /// Nil when it cannot be read or is under a second.
+    static func ulaw(_ url: URL) -> Data? {
+        guard let f = try? AVAudioFile(forReading: url),
+              let to = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: Double(PhoneSound.rate), channels: 1, interleaved: true),
+              let conv = AVAudioConverter(from: f.processingFormat, to: to) else { return nil }
+        conv.sampleRateConverterQuality = AVAudioQuality.high.rawValue
+        var out = Data(), ended = false
+        while out.count < longest * PhoneSound.rate {
+            guard let b = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: 4096) else { return nil }
+            var err: NSError?
+            let state = conv.convert(to: b, error: &err) { n, status in
+                guard !ended, let i = AVAudioPCMBuffer(pcmFormat: f.processingFormat, frameCapacity: n), (try? f.read(into: i, frameCount: n)) != nil, i.frameLength > 0 else {
+                    ended = true; status.pointee = .endOfStream; return nil
+                }
+                status.pointee = .haveData
+                return i
+            }
+            if let p = b.int16ChannelData { for i in 0..<Int(b.frameLength) { out.append(G711.encode(p[0][i])) } }
+            if state == .endOfStream || state == .error || (state == .inputRanDry && ended) || (b.frameLength == 0 && ended) { break }
+        }
+        return out.count >= PhoneSound.rate ? out.prefix(longest * PhoneSound.rate) : nil
     }
 }

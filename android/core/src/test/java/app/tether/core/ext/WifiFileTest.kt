@@ -49,6 +49,35 @@ class WifiFileTest {
         }
     }
 
+    /** An iPhone that listens: takes the caller that knows the file and says the id back. */
+    private fun iphone(f: String, work: (WifiFile.Pipe) -> Unit): WifiFile.Place {
+        val s = java.net.ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+        Thread { s.use { WifiFile.Pipe(it.accept(), key, WifiFile.IPHONE).use { p -> if (p.read().contentEquals(f.toByteArray())) { p.write(f.toByteArray()); work(p) } } } }.start()
+        return WifiFile.Place(listOf("127.0.0.1"), s.localPort, key)
+    }
+
+    @Test fun theAndroidPhoneReachesAnIphoneThatCannotCome() {
+        val got = ByteArrayOutputStream()
+        val to = iphone("f1") { it.send(ByteArrayInputStream(bytes, 700_000, 1), bytes.size.toLong(), start = 700_000) }
+        WifiFile.Door("f1").use { d ->
+            val p = WifiFile.meet(d, 5_000) { stop -> WifiFile.call("f1", to, 5_000, stop) { a -> Socket(a.address, a.port) } }!!
+            p.use { it.receive(got, bytes.size.toLong(), start = 700_000); it.stored() }
+        }
+        assertArrayEquals("only what was missing", bytes.copyOfRange(700_000, 700_001), got.toByteArray())
+    }
+
+    @Test fun theDoorWinsWhenNobodyAnswersTheCall() {
+        WifiFile.Door("f1").use { d ->
+            val t = Thread { come(d, "f1").use { it.write("ok".toByteArray()); it.read() } }.apply { start() }
+            val none = WifiFile.Place(listOf("127.0.0.1"), 1, key)
+            val p = WifiFile.meet(d, 5_000) { stop -> WifiFile.call("f1", none, 5_000, stop) { a -> Socket(a.address, a.port) } }!!
+            p.use { assertEquals("ok", String(it.read())); it.stored() }
+            t.join(5_000)
+        }
+    }
+
+    @Test fun nobodyAtAll() { WifiFile.Door("f1").use { d -> assertNull(WifiFile.meet(d, 100) { null }) } }
+
     @Test fun aClosedDoorEndsTheWait() {
         val d = WifiFile.Door("f1")
         Thread { Thread.sleep(50); d.close() }.start()

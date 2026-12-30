@@ -70,7 +70,8 @@ class SmsRepo(private val ctx: Context) {
 
     fun observe(onNew: (Sms) -> Unit) {
         if (observer != null) return
-        if (lastPushed < 0) lastPushed = maxId()
+        // 0 also while the permission is missing (a fresh or reset app): the first poll that can read settles it.
+        if (lastPushed <= 0) lastPushed = maxId()
         val o = object : ContentObserver(Handler(thread.looper)) {
             override fun onChange(selfChange: Boolean) {
                 // A provider error must not take the whole app (and the call link) down.
@@ -89,7 +90,12 @@ class SmsRepo(private val ctx: Context) {
      */
     fun poll(onNew: (Sms) -> Unit) {
         val news = synchronized(this) {
-            since(lastPushed.coerceAtLeast(1), 200).also { l -> l.maxOfOrNull { it.id }?.let { if (it > lastPushed) lastPushed = it } }
+            val from = lastPushed
+            // REGISTER: nothing handed on yet: the history is not new. (A reset app started without the permission counted
+            // from 0 and gave the iPhone hundreds of old texts as new ones, 200 with every change, 2026-12-30.)
+            if (from <= 0) query("_id > ?", arrayOf("0"), "_id DESC", 1).also { l -> l.firstOrNull()?.let { lastPushed = it.id } }
+                .filter { System.currentTimeMillis() - it.date < FRESH_MS }
+            else since(from, 200).also { l -> l.maxOfOrNull { it.id }?.let { if (it > lastPushed) lastPushed = it } }
         }
         for (s in news) onNew(s)
     }
@@ -257,7 +263,8 @@ class SmsRepo(private val ctx: Context) {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-    companion object { const val TAG = "Tether" }
+    companion object {        const val FRESH_MS = 120_000L
+ const val TAG = "Tether" }
 }
 
 /** SMS_RECEIVED: nudge the provider poll (the observer also fires). */

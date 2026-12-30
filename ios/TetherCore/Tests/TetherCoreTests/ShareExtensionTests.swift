@@ -51,6 +51,20 @@ final class ShareExtensionTests: XCTestCase {
         XCTAssertEqual(got.first?.1, bytes)
     }
 
+    func testAFileGoesOnAfterTheLinkDropped() throws {
+        try join(); a.send(offer, bytes)
+        for _ in 0..<8 where !wire.isEmpty { now += 0.06; wire.removeFirst()() }
+        ra.linkDown(); rb.linkDown(); wire = []
+        let before = sent
+        XCTAssertGreaterThan(before, 0); XCTAssertLessThan(before, bytes.count)
+        var least = Int.max
+        a.progress = { [unowned self] _, n, e in sent = n; error = e; least = min(least, n) }
+        ra.linkUp(pa); rb.linkUp(pb)
+        ra.peerCaps(["x.register.share/1"]); rb.peerCaps(["x.register.share/1"])
+        pass()
+        XCTAssertGreaterThanOrEqual(least, before); XCTAssertEqual(got.count, 1); XCTAssertEqual(got.first?.1, bytes)
+    }
+
     func testARefusedFileSaysWhy() throws {
         try join(); b.accepts = { _ in "full" }; a.send(offer, bytes); pass()
         XCTAssertEqual(error, "full"); XCTAssertFalse(a.busy); XCTAssertTrue(got.isEmpty)

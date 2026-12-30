@@ -654,6 +654,8 @@ class Hub(private val app: TetherApp) : ConnectionListener {
     /** REGISTER: one path for every new text, so the iPhone is always woken (it was not when SmsReceiver found it first). */
     private fun pushNewSms(s: app.tether.core.Sms) {
         if (!forwardable(s)) return
+        // Old texts written into the store (a restored backup) are history: the next sync brings them, all at once.
+        if (System.currentTimeMillis() - s.date > 24 * 3600_000L) return
         targets(real = !TestGuards.isTestNumber(s.addr)).forEach {
             it.send(Message(T.SMS_NEW, JSONObject().put("item", s.json())))
             val woken = if (app.lists.isMuted(s.thread)) "not asked (muted conversation)" else wake(it)
