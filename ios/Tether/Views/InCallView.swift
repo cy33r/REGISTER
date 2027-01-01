@@ -95,6 +95,12 @@ struct InCallView: View {
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                     .accessibilityIdentifier("incall.noAudio")
             }
+            if model.linkWeak, call.state == "active" {
+                Label("Weak connection: keep the two phones close.", systemImage: "antenna.radiowaves.left.and.right.slash")
+                    .font(.v(.footnote).weight(.medium)).foregroundStyle(.yellow)
+                    .multilineTextAlignment(.center).padding(.top, 4)
+                    .accessibilityIdentifier("incall.weak")
+            }
             if let w = model.micWarning, call.state != "ended" {
                 // The other side cannot hear this iPhone (#14): say it where the call is, not only in the Link tab.
                 Label(Microphone.text(w), systemImage: "mic.slash.fill")
@@ -139,6 +145,9 @@ struct InCallView: View {
                     }
                     .disabled(!canHold)
                     .accessibilityIdentifier("incall.hold")
+                    Button { model.calls.voiceAgain() } label: { Label("They Can't Hear Me", systemImage: "waveform.badge.exclamationmark") }
+                        .disabled(call.state != "active")
+                        .accessibilityIdentifier("incall.voiceAgain")
                     Button { leave(); Router.shared.tab = .contacts } label: { Label("Contacts", systemImage: "person.crop.circle") }
                         .accessibilityIdentifier("incall.contacts")
                 } label: {

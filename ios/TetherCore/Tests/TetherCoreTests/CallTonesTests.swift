@@ -85,4 +85,20 @@ final class CallTonesTests: XCTestCase {
         let unplug = #"{"state":"running","up":true,"down":true,"needsWifi":false,"stopsOnUnplug":true}"#
         XCTAssertEqual(try? JSONDecoder().decode(HelperInfo.self, from: Data(unplug.utf8)).stopsOnUsbUnplug, true)
     }
+
+    func testTheWaitingBeepIsTwoBeepsOnTopOfTheVoice() {
+        XCTAssertTrue(CallWaitingTone.sounds([(true, "ringing"), (false, "active")]))
+        XCTAssertFalse(CallWaitingTone.sounds([(true, "ringing")]), "the first call rings by itself")
+        XCTAssertFalse(CallWaitingTone.sounds([(true, "active"), (false, "holding")]))
+        var tone = CallWaitingTone(rate: 16000), out = [Float](repeating: 0.5, count: 16000)
+        out.withUnsafeMutableBufferPointer { tone.mix(into: $0.baseAddress!, count: $0.count) }
+        func beeps(_ ms: Range<Int>) -> Bool { out[(ms.lowerBound * 16)..<(ms.upperBound * 16)].contains { abs($0 - 0.5) > 0.05 } }
+        XCTAssertTrue(beeps(20..<180)); XCTAssertFalse(beeps(205..<345)); XCTAssertTrue(beeps(360..<540)); XCTAssertFalse(beeps(555..<1000))
+    }
+
+    func testAShortHoldUpIsNotAWeakLink() {
+        var h = LinkHealth()
+        for n in [50, 50, 5, 30, 50, 50] { XCTAssertFalse(h.second(n)) }
+        XCTAssertFalse(h.second(0)); XCTAssertTrue(h.second(0)); XCTAssertTrue(h.second(50)); XCTAssertTrue(h.second(50)); XCTAssertFalse(h.second(50))
+    }
 }

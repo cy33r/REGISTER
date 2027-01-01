@@ -535,6 +535,7 @@ final class CallController: NSObject {
     private func updateUplink() {
         model.audio.setUplink(open: CallUplink.open(callStates: info.values.map(\.state)))
         model.link.setCallsUp(!info.isEmpty)
+        model.audio.setWaiting(CallWaitingTone.sounds(info.filter { !answeredHere.contains($0.key) || $0.value.state != "ringing" }.map { ($0.value.isIncoming, $0.value.state) }))
     }
 
     /// The far end was busy or the network failed the call: the tone plays through the call's audio, the call screen
@@ -965,6 +966,14 @@ extension CallController {
             LinkJournal.shared.add("answer from this iPhone with no call id (\(fromApp ? "REGISTER's call screen" : "the iPhone's call screen"))")
         }
         updateScreen(uuid, force: true)   // the answered call takes the screen (call waiting: not the held one)
+    }
+
+    /// "They can't hear me": both ends of the iPhone's voice from new, without ending the call.
+    func voiceAgain() {
+        LinkJournal.shared.add("the owner is not heard: microphone and the Android phone's way into the call from new")
+        model.audio.restartEngine()
+        model.send(MsgType.audioSet, AudioSet(again: true))
+        model.flash(String(localized: "Reconnecting your voice…"))
     }
 
     func performEnd(_ uuid: UUID) {

@@ -548,8 +548,11 @@ public struct RingerResult: Codable, Equatable, Sendable {
 public struct AudioSet: Codable, Equatable, Sendable {
     public var micMute: Bool?
     public var mic: String?
+    /// The far end does not hear this iPhone: the Android phone opens the way into the call anew.
+    public var again: Bool?
     public init(micMute: Bool) { self.micMute = micMute }
     public init(mic: String) { self.mic = mic }
+    public init(again: Bool) { self.again = again }
 }
 public struct SelftestMethod: Codable, Equatable, Sendable, Hashable {
     public var name: String; public var ok: Bool; public var note: String?

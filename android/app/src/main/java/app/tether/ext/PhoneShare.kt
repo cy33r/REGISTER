@@ -91,7 +91,7 @@ class PhoneShare(private val app: TetherApp) : ShareExtension.Host {
         val addrs = wifiAddresses().ifEmpty { return false }
         WifiFile.Door(f) { it.hostAddress in addrs }.use { door ->
             val told = java.util.concurrent.LinkedBlockingQueue<java.util.Optional<JSONObject>>()
-            extension.askWifi(JSONObject().put("f", f).put("name", name).put("size", size).put("dir", "down").where(door, addrs)) {
+            extension.askWifi(JSONObject().put("f", f).put("name", name).put("size", size).put("dir", "down").put("sum", true).where(door, addrs)) {
                 told.put(java.util.Optional.ofNullable(it))
             }
             // An iPhone before 1.8.2 answers once it came to the door, a newer one at once.
@@ -101,8 +101,11 @@ class PhoneShare(private val app: TetherApp) : ShareExtension.Host {
             val from = said.optLong("at", 0).coerceIn(0, size)
             return try {
                 awake { pipe.use { p -> file.inputStream().use { i ->
-                    var skip = from; while (skip > 0) skip -= i.skip(skip).also { if (it <= 0) throw java.io.IOException("the file ended") }
-                    p.send(i, size, { extension.resting }, from, percents(f, name, size))
+                    val sum = if (said.optBoolean("sum")) java.security.MessageDigest.getInstance("SHA-256") else null
+                    val b = ByteArray(WifiFile.CHUNK)
+                    var skip = from
+                    while (skip > 0) { val n = i.read(b, 0, minOf(skip, b.size.toLong()).toInt()); if (n < 0) throw java.io.IOException("the file ended"); sum?.update(b, 0, n); skip -= n }
+                    p.send(i, size, { extension.resting }, from, sum, percents(f, name, size))
                 } } }
                 LinkLog.add("file to the iPhone over Wi-Fi: ${size / 1024} KB"); true
             } catch (t: Exception) { LinkLog.add("file to the iPhone over Wi-Fi broke off: ${t.message}"); throw t }
@@ -136,6 +139,7 @@ class PhoneShare(private val app: TetherApp) : ShareExtension.Host {
                 try {
                     val uri = awake { pipe.use { p ->
                         java.io.FileOutputStream(part, true).use { o -> p.receive(o, size, at, percents(f, name, size)) }
+                        if (ask.optBoolean("sum") && !p.intact(part)) { part.delete(); throw java.io.IOException("the file came damaged") }
                         store(name) { o -> part.inputStream().use { it.copyTo(o) } }.also { part.delete(); p.stored() }
                     } }
                     LinkLog.add("file from the iPhone over Wi-Fi: ${size / 1024} KB")
@@ -143,7 +147,7 @@ class PhoneShare(private val app: TetherApp) : ShareExtension.Host {
                 } catch (t: Throwable) { if (receiving[f] == pipe) failed(f, name, t) } finally { receiving.remove(f, pipe) }
             }
         }, "wifi-file").start()
-        answer(JSONObject().put("ok", true).put("at", at).where(door, addrs))
+        answer(JSONObject().put("ok", true).put("at", at).put("sum", true).where(door, addrs))
     }
 
     /** Over the Wi-Fi itself, also while a VPN has this phone's other traffic. */

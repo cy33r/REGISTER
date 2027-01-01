@@ -40,6 +40,25 @@ class WifiFileTest {
         }
     }
 
+    @Test fun aDamagedFileIsNoticed() {
+        val file = java.io.File.createTempFile("wifi", null)
+        try {
+            for (good in listOf(true, false)) WifiFile.Door("f1").use { d ->
+                val start = 100_000
+                file.writeBytes(bytes.copyOf(start).also { if (!good) it[5] = 1 })
+                val t = Thread { come(d, "f1").use { p -> runCatching {
+                    val md = java.security.MessageDigest.getInstance("SHA-256").apply { update(bytes, 0, start) }
+                    p.send(ByteArrayInputStream(bytes, start, bytes.size - start), bytes.size.toLong(), start = start.toLong(), sum = md)
+                } } }.apply { start() }
+                d.await(5_000)!!.use { p ->
+                    java.io.FileOutputStream(file, true).use { p.receive(it, bytes.size.toLong(), start.toLong()) }
+                    assertEquals(good, p.intact(file)); if (good) p.stored()
+                }
+                t.join(5_000)
+            }
+        } finally { file.delete() }
+    }
+
     @Test fun aStrangerIsTurnedAwayAndTheDoorStaysOpen() {
         WifiFile.Door("f1").use { d ->
             val stranger = come(d, "f1", ByteArray(32)); val wrong = come(d, "other"); val right = come(d, "f1")

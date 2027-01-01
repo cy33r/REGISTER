@@ -70,11 +70,11 @@ final class WifiFileTests: XCTestCase {
             _ = try await call(SymmetricKey(size: .bits256))
             let p = try await call(key)
             let f = try await p.read(); XCTAssertEqual(f, Data("f1".utf8))
-            try await p.receive(into: there, size: 100_000, from: 70_000); try await p.stored()
+            try await p.receive(into: there, size: 100_000, from: 70_000, sum: true); try await p.stored()
         }()
         let met = await WifiPipe.meet("f1", door: door, hosts: [], port: 1, key: Data(count: 32), seconds: 5, wifiOnly: false)
         let me = try XCTUnwrap(met)
-        try await me.send(from, size: 100_000, from: 70_000)
+        try await me.send(from, size: 100_000, from: 70_000, sum: true)
         try await phone
         XCTAssertEqual(try Data(contentsOf: there), bytes)
     }
