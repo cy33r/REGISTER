@@ -76,6 +76,58 @@ public struct CallEndToneGenerator: Sendable {
     }
 }
 
+/// REGISTER: the beep during a call while another one rings (call waiting): two short 425 Hz beeps, again every 4 s, on
+/// top of the far end's voice. Only this iPhone's owner hears it.
+public struct CallWaitingTone: Sendable {
+    public let rate: Int
+    private var clock = 0
+    private var phase = 0.0
+    public static let level = 0.16, every = 4.0
+
+    public init(rate: Int) { self.rate = rate }
+
+    public static func sounds(_ calls: [(incoming: Bool, state: String)]) -> Bool {
+        calls.contains { $0.incoming && $0.state == "ringing" } && calls.contains { $0.state == "active" || $0.state == "holding" }
+    }
+
+    /// 0…1 at sample `i` of the period: 0.2 s on, 0.15 s off, 0.2 s on, with 5 ms ramps.
+    static func envelope(sample i: Int, rate: Int) -> Double {
+        let on = rate / 5, second = on + rate * 3 / 20, edge = max(1, rate / 200)
+        let pos = i < on ? i : i - second
+        return pos < 0 || pos >= on ? 0 : Double(min(pos, on - pos, edge)) / Double(edge)
+    }
+
+    /// The render thread: no allocation.
+    public mutating func mix(into out: UnsafeMutablePointer<Float>, count: Int) {
+        let step = 2 * Double.pi * CallEndTone.frequency / Double(rate), period = Int(Double(rate) * Self.every)
+        for i in 0..<count {
+            let e = Self.envelope(sample: clock, rate: rate)
+            if e > 0 { out[i] = max(-1, min(1, out[i] + Float(Self.level * e * sin(phase)))) }
+            phase += step
+            if phase > 2 * .pi { phase -= 2 * .pi }
+            clock = (clock + 1) % period
+        }
+    }
+}
+
+/// REGISTER: whether the call's audio comes through (one value a second). Every 20 ms of a call is a frame; a Bluetooth
+/// link that is held up brings few or none. Three seconds, so that a speaker switch says nothing.
+public struct LinkHealth: Sendable {
+    private var last: [Int] = []
+    public private(set) var weak = false
+    public init() {}
+    public mutating func reset() { last = []; weak = false }
+    /// `frames` that came in this second.
+    public mutating func second(_ frames: Int) -> Bool {
+        last.append(frames)
+        if last.count > 3 { last.removeFirst() }
+        guard last.count == 3 else { return weak }
+        let n = last.reduce(0, +)
+        weak = weak ? n < 120 : n < 60
+        return weak
+    }
+}
+
 /// The sample rate a downlink audio frame really carries.
 ///
 /// Every frame is 20 ms (protocol §4), and G.711 has one byte per sample, so a µ-law frame's length says its rate.

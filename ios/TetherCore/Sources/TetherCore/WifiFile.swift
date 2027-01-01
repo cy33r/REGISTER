@@ -12,7 +12,7 @@ public enum WifiFile {
     /// Silence that ends a transfer; a waiting sender says so every `rest` seconds.
     static let silence: TimeInterval = 30, rest: UInt64 = 5_000_000_000
 
-    public enum Failure: Error { case closed, frame, size, notStored }
+    public enum Failure: Error { case closed, frame, size, notStored, damaged }
 
     static func nonce(_ side: UInt8, _ n: UInt64) throws -> AES.GCM.Nonce {
         try AES.GCM.Nonce(data: Data([side, 0, 0, 0]) + withUnsafeBytes(of: n.bigEndian) { Data($0) })
@@ -165,23 +165,33 @@ public final class WifiPipe: @unchecked Sendable {
     }
 
     /// The file from `start` on; returns once the Android phone stored it. `rest` says when to wait (a call).
-    public func send(_ file: URL, size: Int, from start: Int = 0, rest: () async -> Bool = { false }, progress: (Int) async -> Void = { _ in }) async throws {
+    /// `sum`: both phones said so; the SHA-256 of the whole file follows it.
+    public func send(_ file: URL, size: Int, from start: Int = 0, sum: Bool = false, rest: () async -> Bool = { false }, progress: (Int) async -> Void = { _ in }) async throws {
         let h = try FileHandle(forReadingFrom: file)
         defer { try? h.close() }
-        if start > 0 { try h.seek(toOffset: UInt64(start)) }
+        var hash = SHA256()
+        if sum {
+            var seen = 0
+            while seen < start {
+                guard let d = try h.read(upToCount: min(WifiFile.chunk, start - seen)), !d.isEmpty else { throw WifiFile.Failure.size }
+                hash.update(data: d); seen += d.count
+            }
+        } else if start > 0 { try h.seek(toOffset: UInt64(start)) }
         var at = start
         while at < size {
             while await rest() { try await write(Data()); try await Task.sleep(nanoseconds: WifiFile.rest) }
             guard let d = try h.read(upToCount: min(WifiFile.chunk, size - at)), !d.isEmpty else { throw WifiFile.Failure.size }
             try await write(d); at += d.count
+            if sum { hash.update(data: d) }
             await progress(at)
         }
+        if sum { try await write(Data(hash.finalize())) }
         guard try await read() == Data("ok".utf8) else { throw WifiFile.Failure.notStored }
     }
 
     /// What is missing of `size` bytes into the file at `file`, after the `start` bytes it has; the caller keeps it and
     /// then says `stored`.
-    public func receive(into file: URL, size: Int, from start: Int = 0, progress: (Int) async -> Void = { _ in }) async throws {
+    public func receive(into file: URL, size: Int, from start: Int = 0, sum: Bool = false, progress: (Int) async -> Void = { _ in }) async throws {
         if start == 0 { guard FileManager.default.createFile(atPath: file.path, contents: nil) else { throw WifiFile.Failure.notStored } }
         let h = try FileHandle(forWritingTo: file)
         defer { try? h.close() }
@@ -193,6 +203,13 @@ public final class WifiPipe: @unchecked Sendable {
             try h.write(contentsOf: d); at += d.count
             await progress(at)
         }
+        guard sum else { return }
+        let want = try await read(), back = try FileHandle(forReadingFrom: file)
+        defer { try? back.close() }
+        var hash = SHA256()
+        while let d = try back.read(upToCount: WifiFile.chunk), !d.isEmpty { hash.update(data: d) }
+        // The next try starts from the beginning.
+        guard want == Data(hash.finalize()) else { try? FileManager.default.removeItem(at: file); throw WifiFile.Failure.damaged }
     }
     public func stored() async throws { try await write(Data("ok".utf8)) }
 }

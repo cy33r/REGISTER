@@ -1,9 +1,10 @@
+import CryptoKit
 import Foundation
 
 /// REGISTER: `x.register.share`: files between the two phones, voicemail messages and the voicemail greeting, in small
 /// pieces over the link that is there anyway (no Wi-Fi). Same rules on the Android phone (ShareExtension.kt).
 ///
-/// `.offer` request `{f, name, size, kind, meta?}` → `{f, ok, err?, at?}` (`at` bytes of it are here already); `.part` request `{f, at, d}` (Base64) → `{f, at}`: how
+/// `.offer` request `{f, name, size, kind, meta?, sum?}` (`sum`: SHA-256 of the whole, in hex) → `{f, ok, err?, at?}` (`at` bytes of it are here already); `.part` request `{f, at, d}` (Base64) → `{f, at}`: how
 /// many bytes the receiver has now; `.cancel` `{f}`; `.vm` request `{on?, delay?}` → `{on, delay, greeting, ready}`.
 /// `.wifi` request: a file of any size straight over Wi-Fi (`WifiFile`), each phone saying where it listens; the parts are
 /// what is left without it.
@@ -16,6 +17,8 @@ public final class ShareExtension: TetherExtension {
     /// `kind` is "file", "voicemail" or "greeting".
     public struct Offer: Codable, Equatable, Sendable {
         public var f: String; public var name: String; public var size: Int; public var kind: String; public var meta: Meta?
+        /// On the way only.
+        var sum: String?
         public init(f: String = UUID().uuidString.lowercased(), name: String, size: Int, kind: String, meta: Meta? = nil) {
             self.f = f; self.name = name; self.size = size; self.kind = kind; self.meta = meta
         }
@@ -29,6 +32,8 @@ public final class ShareExtension: TetherExtension {
     public struct Wifi: Codable, Equatable, Sendable {
         public var f: String; public var name: String?; public var size: Int?; public var dir: String?
         public var ok: Bool?; public var addrs: [String]?; public var port: Int?; public var key: Data?; public var at: Int?
+        /// This phone can send and check the file's SHA-256 (WifiFile).
+        public var sum: Bool?
         public init(f: String, name: String? = nil, size: Int? = nil, dir: String? = nil, ok: Bool? = nil) {
             self.f = f; self.name = name; self.size = size; self.dir = dir; self.ok = ok
         }
@@ -46,11 +51,12 @@ public final class ShareExtension: TetherExtension {
     /// Raw bytes of one part: under the 16 KB an extension message may have.
     static let partBytes = 9_000, window = 3
     static let stall: TimeInterval = 12
+    static func sha256(_ d: Data) -> String { SHA256.hash(data: d).map { String(format: "%02x", $0) }.joined() }
 
     private final class Out {
-        let o: Offer; let bytes: Data
+        let o: Offer; let bytes: Data; let sum: String
         var accepted = false, acked = 0, next = 0, at: TimeInterval = 0
-        init(_ o: Offer, _ b: Data) { self.o = o; bytes = b }
+        init(_ o: Offer, _ b: Data) { self.o = o; bytes = b; sum = ShareExtension.sha256(b) }
     }
 
     public let id = ShareExtension.shareID
@@ -123,7 +129,9 @@ public final class ShareExtension: TetherExtension {
         if !out.accepted {
             guard out.at == 0 else { return }
             out.at = clock()
-            _ = s.request(Self.offer, out.o)
+            var o = out.o
+            o.sum = out.sum
+            _ = s.request(Self.offer, o)
             return
         }
         while out.next < out.bytes.count, out.next - out.acked < Self.window * Self.partBytes {
@@ -145,7 +153,7 @@ public final class ShareExtension: TetherExtension {
         case Self.offer:
             let o = try message.body(Offer.self)
             let why = o.f.isEmpty || o.size < 1 || o.size > Self.maxSize ? "size" : accepts(o)
-            if why == nil, incoming?.o.f != o.f || incoming?.o.size != o.size || incoming?.o.kind != o.kind { incoming = (o, Data()) }
+            if why == nil, incoming?.o.f != o.f || incoming?.o.size != o.size || incoming?.o.kind != o.kind || incoming?.o.sum != o.sum { incoming = (o, Data()) }
             session.reply(to: message, OfferReply(f: o.f, ok: why == nil, err: why, at: why == nil ? incoming?.data.count : nil))
         case Self.part:
             let p = try message.body(Part.self)
@@ -153,7 +161,11 @@ public final class ShareExtension: TetherExtension {
             if incoming?.o.f == p.f {
                 if p.at == incoming!.data.count, let d = Data(base64Encoded: p.d), p.at + d.count <= incoming!.o.size { incoming!.data.append(d) }
                 have = incoming!.data.count
-                if have == incoming!.o.size, let whole = incoming { incoming = nil; onFile(whole.o, whole.data) }
+                if have == incoming!.o.size, var whole = incoming {
+                    incoming = nil
+                    // Damaged: refused, and the sender says that the file did not go.
+                    if let sum = whole.o.sum, sum != Self.sha256(whole.data) { have = -1 } else { whole.o.sum = nil; onFile(whole.o, whole.data) }
+                }
             }
             session.reply(to: message, PartReply(f: p.f, at: have))
         case Self.wifi:

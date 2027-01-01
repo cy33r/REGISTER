@@ -137,6 +137,13 @@ final class CallAudio: @unchecked Sendable {
     /// The busy / failure tone of a call that just ended (CallEndTone), played instead of the far end's audio.
     private var _endTone: CallEndTone?
     private var endToneGen: CallEndToneGenerator?
+    /// Another call rings during this one.
+    private var _waiting: CallWaitingTone?
+    private var waitingWanted = false
+    /// How many frames came this second of a connected call (audio queue).
+    private var health = LinkHealth()
+    private var healthAt: UInt64 = 0
+    private var healthFrames = 0
     private var ringPhase = 0.0
     private var ringClock = 0
     /// Render thread only: the ringback sounded in the last buffer (a new start begins with the tone, not a pause).
@@ -248,6 +255,14 @@ final class CallAudio: @unchecked Sendable {
         set { flags { _endTone = newValue; endToneGen = nil; if newValue != nil { ringGate.stop() } } }
     }
 
+    /// The call-waiting beep, from the call controller after every call update.
+    func setWaiting(_ on: Bool) {
+        flags {
+            guard on != waitingWanted else { return }
+            waitingWanted = on; _waiting = nil
+        }
+    }
+
     /// Our ringback should sound now (the far end rings, or the fallback, and nothing audible from the far end yet).
     var ringbackAudible: Bool { let now = Self.ringClockNow(); return flags { ringGate.plays(now: now) } }
 
@@ -325,7 +340,8 @@ final class CallAudio: @unchecked Sendable {
         model.stopRecording()
         q.async {
             self.unobserveSessionRoute(); self.stopLocked(); self.coder = nil; self.remote = nil; self.ringbackStop(); self.muted = false; self.seq = 0
-            self.endTone = nil
+            self.endTone = nil; self.setWaiting(false)
+            self.healthAt = 0; self.health.reset(); self.tellWeak(false)
             self.uplinkOpen = false; self.heldBack = 0; self.phoneTakesUplink = true
             self.micSamples = 0; self.micHeard = false; self.micSilentReported = false
         }
@@ -375,6 +391,7 @@ final class CallAudio: @unchecked Sendable {
                 if ring && !self.ringSounding { self.ringClock = 0 }   // starts with the tone, as the network's does
                 self.ringSounding = ring
                 if ring { self.fillRingback(out, count: n, rate: rate) }
+                self.mixWaiting(out, count: n, rate: rate)
                 self.fillEndTone(out, count: n, rate: rate)
             }
             return noErr
@@ -628,6 +645,7 @@ final class CallAudio: @unchecked Sendable {
     }
 
     private func drainCapture() {
+        checkLink()
         if Self.trace, running { pumps += 1; if pumps % 400 == 0 { traceLine() } }
         guard running, let coder, let conv = captureConverter, let format = captureFormat, let mono = captureMono else { return }
         let n = captureRing.available
@@ -690,6 +708,41 @@ final class CallAudio: @unchecked Sendable {
         NSLog("[audio] trace: level %.0f ms (mean %.0f), target %.0f, floor %.0f, drained %.0f, added %.0f, concealed %.0f ms; %@",
               ms(playout.buffered), playout.meanBuffered / playRate * 1000, ms(playout.target), ms(playout.jitterFloor),
               ms(playout.trimmed), ms(playout.inserted), ms(playout.concealedSamples), playout.arrivalSummary())
+    }
+
+    private func mixWaiting(_ out: UnsafeMutablePointer<Float>, count: Int, rate: Double) {
+        flagsLock.withLock {
+            guard waitingWanted else { return }
+            if _waiting == nil || _waiting!.rate != Int(rate) { _waiting = CallWaitingTone(rate: Int(rate)) }   // a value type: no allocation
+            _waiting!.mix(into: out, count: count)
+        }
+    }
+
+    /// Once a second of a connected call: does the far end's audio come through?
+    private func checkLink() {
+        let now = DispatchTime.now().uptimeNanoseconds
+        guard uplinkOpen, coder != nil, stats.frames > 0 else { if healthAt != 0 { healthAt = 0; health.reset(); tellWeak(false) }; return }
+        guard healthAt != 0 else { healthAt = now; healthFrames = stats.frames; return }
+        guard now - healthAt >= 1_000_000_000 else { return }
+        let was = health.weak, came = max(0, stats.frames - healthFrames)
+        healthAt = now; healthFrames = stats.frames
+        let weak = health.second(came)
+        if weak != was {
+            LinkJournal.shared.add(weak ? "call audio: little comes over Bluetooth (\(came) frames in the last second)" : "call audio: comes through again")
+            tellWeak(weak)
+        }
+    }
+
+    private func tellWeak(_ on: Bool) {
+        DispatchQueue.main.async { MainActor.assumeIsolatedCompat { if AppModel.shared.linkWeak != on { AppModel.shared.linkWeak = on } } }
+    }
+
+    /// The far end does not hear this iPhone: the microphone and the engine from new.
+    func restartEngine() {
+        q.async {
+            guard self.running else { return }
+            self.stopLocked(rebuild: true); self.startLocked(rebuild: true)
+        }
     }
 
     /// Render thread: the end tone replaces whatever else this buffer held (the call is over; the far end is gone).

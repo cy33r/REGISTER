@@ -179,6 +179,45 @@ class PathOpener<T : Any>(
 }
 
 /**
+ * How fast the phone takes the injected voice, measured only while the voice really flows: the iPhone's stream stalls now
+ * and then (its speaker switched, a game on it), the track then runs dry, and the plain average called a working
+ * `telephony_tx` too slow (Galaxy A73, 2027-01-01: 15148 Hz, and the far end heard nothing after the switch). After a
+ * hold-up or an underrun half a second is left out: the track's timestamp runs on over the gap and then jumps back.
+ */
+class InjectRate {
+    private var last = 0L; private var underruns = -1; private var resume = 0L
+    private var t0 = 0L; private var f0 = 0L; private var t1 = 0L; private var f1 = 0L
+    private var ns = 0L; private var frames = 0L
+
+    @Synchronized fun reset() { last = 0; underruns = -1; resume = 0; t0 = 0; ns = 0; frames = 0 }
+
+    /** After each write to the track: its play position and its underruns so far (-1 unknown). */
+    @Synchronized fun mark(nowNs: Long, played: Long, dry: Int) {
+        if (played < 0) return
+        val broke = last == 0L || nowNs - last > GAP_NS || (underruns >= 0 && dry > underruns)
+        last = nowNs; if (dry >= 0) underruns = dry
+        if (broke) { close(); resume = nowNs + SETTLE_NS; return }
+        if (nowNs < resume) return
+        if (t0 == 0L) { t0 = nowNs; f0 = played }
+        t1 = nowNs; f1 = played
+    }
+
+    private fun close() {
+        if (t0 != 0L && t1 - t0 >= 1_000_000_000L) { ns += t1 - t0; frames += f1 - f0 }
+        t0 = 0
+    }
+
+    /** Hz over at least 8 s of flowing voice; -1 until then. */
+    @Synchronized fun hz(): Double {
+        val open = if (t0 != 0L && t1 - t0 >= 1_000_000_000L) t1 - t0 else 0L
+        val all = ns + open
+        return if (all < ENOUGH_NS) -1.0 else (frames + (if (open > 0) f1 - f0 else 0L)) * 1e9 / all
+    }
+
+    private companion object { const val GAP_NS = 120_000_000L; const val SETTLE_NS = 500_000_000L; const val ENOUGH_NS = 8_000_000_000L }
+}
+
+/**
  * Watches one call's audio paths once a second and says, once each, what a person reporting "no audio" needs to know
  * (issues #13, #14): the downlink capture delivering nothing or only zeros although the call is active, the injected
  * uplink not being taken by the phone (its play position standing still), the track not routed to the call. Pure.

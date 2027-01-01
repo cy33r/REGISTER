@@ -133,6 +133,7 @@ final class ShareCenter: ObservableObject {
         let door = await WifiDoor.open(o.f)
         defer { door?.close() }
         var ask = ShareExtension.Wifi(f: o.f, name: o.name, size: o.size, dir: "up")
+        ask.sum = true
         tell(door, in: &ask)
         let place: ShareExtension.Wifi? = await withCheckedContinuation { c in
             var told = false
@@ -147,7 +148,7 @@ final class ShareCenter: ObservableObject {
         defer { pipe.close() }
         let from = min(max(0, place.at ?? 0), o.size)
         do {
-            try await pipe.send(o.url, size: o.size, from: from, rest: { await self.share.resting }) { at in await self.at(o.f, o.name, at, o.size) }
+            try await pipe.send(o.url, size: o.size, from: from, sum: place.sum == true, rest: { await self.share.resting }) { at in await self.at(o.f, o.name, at, o.size) }
             AppEvents.shared.add("file sent over Wi-Fi: \(o.size / 1024) KB\(from > 0 ? ", went on at \(from / 1024) KB" : "")")
             return .sent
         } catch { AppEvents.shared.add("file over Wi-Fi broke off: \(error)"); return .broke }
@@ -195,13 +196,13 @@ final class ShareCenter: ObservableObject {
                 let door = await WifiDoor.open(w.f)
                 defer { door?.close() }
                 var reply = ShareExtension.Wifi(f: w.f, ok: true)
-                reply.at = have
+                reply.at = have; reply.sum = true
                 tell(door, in: &reply)
                 answer(reply)
                 guard let pipe = await meet(w, door) else { return }
                 defer { pipe.close() }
                 do {
-                    try await pipe.receive(into: part, size: size, from: have) { at in await self.at(w.f, name, at, size) }
+                    try await pipe.receive(into: part, size: size, from: have, sum: w.sum == true) { at in await self.at(w.f, name, at, size) }
                     let url = place(name)
                     try FileManager.default.moveItem(at: part, to: url)
                     try? await pipe.stored()

@@ -564,6 +564,8 @@ class Hub(private val app: TetherApp) : ConnectionListener {
             T.AUDIO_SET -> bg {
                 if ((m.b.has("mic") || m.b.has("micMute")) && !dry(c))
                     audio.setMic(MicPath.Setting.of(m.b.optString("mic").takeIf { m.b.has("mic") }, m.b.optBoolean("micMute")))
+                // {again}: the far end does not hear the iPhone.
+                if (m.b.optBoolean("again") && !dry(c)) { LinkLog.add("call audio: the iPhone's owner is not heard: the way into the call is opened anew"); helper.again() }
                 Log.i(TAG, "audio.set ${m.b} (dry=${dry(c)})")
                 lastStatusSent.remove(c)   // the asking client always gets the status, also when nothing changed
                 pushStatus()

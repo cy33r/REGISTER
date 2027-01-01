@@ -166,6 +166,8 @@ final class AppModel {
     var lastAudioStats: CallAudio.Stats?
     /// This iPhone's microphone is refused or delivered only silence in the current / last call (call screen, Link tab).
     var micWarning: MicWarning?
+    /// Little of the call's audio comes over Bluetooth right now.
+    var linkWeak = false
     private var pendingSms: [Int: Sms] = [:]
 
     private(set) var nameIndex: [String: String] = [:]

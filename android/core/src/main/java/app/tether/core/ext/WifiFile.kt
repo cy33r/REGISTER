@@ -24,7 +24,7 @@ import javax.crypto.spec.SecretKeySpec
  * own key made for this one file, travel over the encrypted Bluetooth link (ShareExtension `.wifi`). The Android phone
  * says the file's id first on a connection it made; the iPhone picks one connection and says the id there. On the wire: frames of a 4-byte length and AES-256-GCM ciphertext with its
  * tag; the nonce is the sender's side (0 the iPhone, 1 the Android phone), three zero bytes and the frame's number. Then the file in pieces, an empty frame while nothing goes (a call), and the
- * receiver's "ok" once all of it is stored.
+ * receiver's "ok" once all of it is stored. When both said `sum`, the SHA-256 of the whole file follows its last piece.
  */
 object WifiFile {
     const val CHUNK = 64 * 1024
@@ -64,16 +64,17 @@ object WifiFile {
             return open(key, 1 - side, got++, ByteArray(n).also { input.readFully(it) })
         }
 
-        /** The rest of a file of [size] bytes, [from] standing at [start]; [rest] says when to wait. Returns once the other phone stored it. */
-        fun send(from: InputStream, size: Long, rest: () -> Boolean = { false }, start: Long = 0, progress: (Long) -> Unit = {}) {
+        /** The rest of a file of [size] bytes, [from] standing at [start]; [sum] has seen what is before; [rest] says when to wait. Returns once the other phone stored it. */
+        fun send(from: InputStream, size: Long, rest: () -> Boolean = { false }, start: Long = 0, sum: java.security.MessageDigest? = null, progress: (Long) -> Unit = {}) {
             val buf = ByteArray(CHUNK)
             var at = start
             while (at < size) {
                 while (rest()) { write(ByteArray(0)); Thread.sleep(REST_MS) }
                 val n = from.read(buf, 0, minOf(CHUNK.toLong(), size - at).toInt())
                 if (n < 0) throw IOException("the file ended at $at of $size")
-                write(buf, n); at += n; progress(at)
+                write(buf, n); sum?.update(buf, 0, n); at += n; progress(at)
             }
+            sum?.let { write(it.digest()) }
             if (!read().contentEquals(OK)) throw IOException("not stored")
         }
 
@@ -85,6 +86,13 @@ object WifiFile {
                 if (at + b.size > size) throw IOException("more than $size bytes")
                 to.write(b); at += b.size; progress(at)
             }
+        }
+        /** After [receive], when both said `sum`: whether [file] is what the other phone sent. */
+        fun intact(file: java.io.File): Boolean {
+            val want = read()
+            val md = java.security.MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { i -> val b = ByteArray(CHUNK); while (true) { val n = i.read(b); if (n < 0) break; md.update(b, 0, n) } }
+            return want.contentEquals(md.digest())
         }
         fun stored() = write(OK)
 

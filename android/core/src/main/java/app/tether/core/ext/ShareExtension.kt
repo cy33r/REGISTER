@@ -9,11 +9,11 @@ import java.util.Base64
  * REGISTER: `x.register.share`: files between the two phones, voicemail messages and the voicemail greeting, in small
  * pieces over the link that is there anyway (no Wi-Fi). Same rules on the iPhone (ShareExtension.swift).
  *
- * - `.offer` request `{f, name, size, kind, meta?}` → `{f, ok, err?, at?}`: `at` bytes of it are here already (the link
+ * - `.offer` request `{f, name, size, kind, meta?, sum?}` (`sum`: SHA-256 of the whole, in hex) → `{f, ok, err?, at?}`: `at` bytes of it are here already (the link
  *   dropped in the middle): it goes on from there
  * - `.part` request `{f, at, d}` (Base64) → `{f, at}`: how many bytes the receiver has now
  * - `.cancel` `{f}`
- * - `.wifi` request `{f, name, size, dir: "up"|"down", addrs?, port?, key?}` → `{f, ok, at?, addrs?, port?, key?}`: a
+ * - `.wifi` request `{f, name, size, dir: "up"|"down", addrs?, port?, key?, sum?}` → `{f, ok, at?, addrs?, port?, key?, sum?}`: a
  *   file (any size) straight over Wi-Fi ([WifiFile]), "up" from the iPhone, "down" to it. Both phones listen and each
  *   says where and with which key; the first connection is used. `at`: bytes the receiver kept of an earlier try. Not
  *   possible: the parts above.
@@ -49,10 +49,11 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
         const val PART_BYTES = 9_000
         const val WINDOW = 3
         const val STALL_MS = 12_000L
+        private fun sha256(b: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
     }
 
-    private class Out(val o: Offer, val bytes: ByteArray) { var accepted = false; var acked = 0; var next = 0; var at = 0L }
-    private class In(val o: Offer) { val data = java.io.ByteArrayOutputStream(o.size.coerceAtMost(1 shl 20)) }
+    private class Out(val o: Offer, val bytes: ByteArray) { val sum = sha256(bytes); var accepted = false; var acked = 0; var next = 0; var at = 0L }
+    private class In(val o: Offer, val sum: String) { val data = java.io.ByteArrayOutputStream(o.size.coerceAtMost(1 shl 20)) }
 
     override val id = ID
     override val types = setOf(OFFER, PART, CANCEL, VM, WIFI)
@@ -114,7 +115,7 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
         if (!out.accepted) {
             if (out.at != 0L) return
             out.at = clock()
-            s.request(OFFER, out.o.json())
+            s.request(OFFER, out.o.json().put("sum", out.sum))
             return
         }
         while (out.next < out.bytes.size && out.next - out.acked < WINDOW * PART_BYTES) {
@@ -140,7 +141,7 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
                 val why = if (o.f.isEmpty() || o.size !in 1..MAX_SIZE) "size" else host.accepts(o)
                 val at = synchronized(this) {
                     if (why != null) 0 else {
-                        if (incoming?.o.let { it?.f != o.f || it.size != o.size || it.kind != o.kind }) incoming = In(o)
+                        if (incoming?.o.let { it?.f != o.f || it.size != o.size || it.kind != o.kind } || incoming?.sum != b.optString("sum")) incoming = In(o, b.optString("sum"))
                         incoming!!.data.size()
                     }
                 }
@@ -154,7 +155,12 @@ class ShareExtension(private val host: Host, private val clock: () -> Long = { S
                         val d = runCatching { Base64.getDecoder().decode(b.optString("d")) }.getOrDefault(ByteArray(0))
                         if (i.data.size() + d.size <= i.o.size) i.data.write(d)
                     }
-                    if (i.data.size() == i.o.size) { whole = i.o to i.data.toByteArray(); incoming = null; i.o.size } else i.data.size()
+                    if (i.data.size() == i.o.size) {
+                        incoming = null
+                        val all = i.data.toByteArray()
+                        // Damaged: refused, and the sender says that the file did not go.
+                        if (i.sum.isNotEmpty() && i.sum != sha256(all)) -1 else { whole = i.o to all; i.o.size }
+                    } else i.data.size()
                 }
                 whole?.let { (o, bytes) -> host.received(o, bytes) }
                 session.reply(message, JSONObject().put("f", b.optString("f")).put("at", have))

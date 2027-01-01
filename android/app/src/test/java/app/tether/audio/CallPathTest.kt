@@ -224,6 +224,17 @@ class CallPathTest {
         assertTrue(PathWatch.slowText("telephony_tx", "18:Telephony", 14768.4, 16000).contains("about 14768 Hz instead of 16000 Hz"))
     }
 
+    @Test fun hangUpsOfTheIphonesStreamAreNotTheTracksSpeed() {
+        val ms = 1_000_000L
+        val fine = app.tether.helper.InjectRate(); var t = ms; var f = 0L
+        fun flow(r: app.tether.helper.InjectRate, steps: Int, perStep: Long) = repeat(steps) { t += 20 * ms; f += perStep; r.mark(t, f, 0) }
+        flow(fine, 100, 320); assertEquals("too early", -1.0, fine.hz(), 0.0)
+        repeat(5) { t += 1_100 * ms; f += 900; fine.mark(t, f, 0); flow(fine, 125, 320) }   // the speaker switched five times
+        assertEquals(16000.0, fine.hz(), 1.0)
+        val slow = app.tether.helper.InjectRate(); flow(slow, 600, 296)
+        assertTrue(PathWatch.slowInject(slow.hz(), 16000))
+    }
+
     @Test fun aSwitchedInjectionIsWatchedAfresh() {
         val w = PathWatch(testLine = false)
         assertEquals(listOf(Event.UP_STUCK), List(6) { w.second(sec(played = 0)) }.filterNotNull())

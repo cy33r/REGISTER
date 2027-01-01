@@ -17,6 +17,14 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
         }
     }
 
+    init {
+        // 1.8.3: a false alarm had left `policy_mix` here, and nobody heard the iPhone any more (Galaxy A73, 2027-01-01).
+        if (!prefs.getBoolean(CLEARED, false)) prefs.edit().apply {
+            if (prefs.getString(RECOMMENDED, null) == Method.POLICY_MIX.wire) remove(RECOMMENDED)
+            putBoolean(CLEARED, true)
+        }.apply()
+    }
+
     val selection: Method
         get() = Method.fromWire(prefs.getString(OVERRIDE, null)) ?: Method.AUTO
 
@@ -44,22 +52,23 @@ internal class UplinkPreference(private val prefs: SharedPreferences) {
 
     /**
      * A call in Automatic whose injection the helper switched away from a track that was stuck or taken too slowly
-     * (stats `injectSwitched` "old → new: why") to one that carried the iPhone's voice: the next calls start with that
+     * (stats `injectSwitched` "old → new: why") to one whose uplink check heard the iPhone's voice: the next calls start with that
      * one, as after a self-test (#104: a Xiaomi took `intercept` at ~14.8 kHz, the far end heard nothing).
      */
     fun learnFromCall(stats: org.json.JSONObject) {
         learned(selection, stats.optString("injectSwitched").ifEmpty { null }, stats.optString("inject").ifEmpty { null },
-            stats.optInt("uplinkSpeechFrames", -1))?.let { prefs.edit().putString(RECOMMENDED, it.wire).apply() }
+            stats.optInt("uplinkSpeechFrames", -1), stats.optJSONObject("uplink")?.optString("state"))?.let { prefs.edit().putString(RECOMMENDED, it.wire).apply() }
     }
 
     companion object {
         /** What [learnFromCall] remembers, or null: Automatic only, a switch to another method, the iPhone's voice heard. */
-        fun learned(selection: Method, switched: String?, inject: String?, uplinkSpeechFrames: Int): Method? {
-            if (selection != Method.AUTO || switched == null || uplinkSpeechFrames <= 0) return null
+        fun learned(selection: Method, switched: String?, inject: String?, uplinkSpeechFrames: Int, uplink: String?): Method? {
+            if (selection != Method.AUTO || switched == null || uplinkSpeechFrames <= 0 || uplink != "ok") return null
             val to = Method.fromWire(inject)?.takeUnless { it == Method.AUTO } ?: return null
             return to.takeUnless { switched.substringBefore(" →").trim() == inject }
         }
 
+        private const val CLEARED = "inject_cleared_183"
         private const val OVERRIDE = "inject_override"
         // Older versions stored both their self-test and ADB preference here.
         private const val RECOMMENDED = "inject"

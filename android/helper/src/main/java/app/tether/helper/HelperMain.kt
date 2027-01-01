@@ -35,6 +35,8 @@ object HelperMain {
         const val MODULE = 18
         /** App → helper `{do: read|press|type|end}`: the phone's carrier-code dialog (UiReader; answers INFO `{ui: …}`). */
         const val UI = 19
+        /** App → helper: the far end does not hear the iPhone (its owner said so): the injection is opened anew. */
+        const val AGAIN = 20
     }
 
     @JvmStatic
@@ -320,6 +322,7 @@ object HelperMain {
                         // buffer keeps them and steers the delay ahead of each frame (queue + track) in quiet frames.
                         up.push(sh, System.nanoTime(), inject?.pendingFrames() ?: -1)
                     }
+                    F.AGAIN -> voiceAgain()
                     F.CALL -> setActive(Frames.json(payload).optBoolean("active", true))
                     F.PROBE -> { withAudio { stop() }; info(JSONObject().put("probe", CallAudio.probe())) }
                     // Never stops a call's audio: it only looks (dumpsys takes a second or two, so on its own thread).
@@ -605,8 +608,7 @@ object HelperMain {
          * PathWatch): move the uplink to the next method not tried yet this call (issue #14), with the same route check.
          * Runs on its own thread; the up thread follows [inject]. False when nothing else is left to try.
          */
-        private fun switchInject(gen: Int, why: String): Boolean {
-            val rest = injectOrder.filter { it !in injectTried }
+        private fun switchInject(gen: Int, why: String, rest: List<String> = injectOrder.filter { it !in injectTried }): Boolean {
             if (rest.isEmpty()) return false
             Thread({
                 if (!tryLockFor(gen)) return@Thread
@@ -635,6 +637,14 @@ object HelperMain {
                 } finally { audioLock.unlock() }
             }, "inject-switch").apply { start() }
             return true
+        }
+
+        /** The iPhone's owner says that nobody hears them: the same method from new, or a better one than `policy_mix`. */
+        private fun voiceAgain() {
+            val now = inject?.name
+            val order = injectOrder - "policy_mix"
+            if (!running || !pathsOpen || testLine || now == null || now == "callfwd" || order.isEmpty()) { ShellEnv.log("voice again: nothing to open anew (${now ?: "no injection"})"); return }
+            switchInject(callGen, "the iPhone's owner is not heard", if (now in order) listOf(now) + (order - now) else order)
         }
 
         @Volatile private var farEnd = false
@@ -740,14 +750,14 @@ object HelperMain {
                         if (s.isEmpty()) continue   // a quiet frame cut whole
                         // The track in use (switchInject may replace a dead one; none for a moment while it does).
                         val inj = inject ?: continue
-                        if (inj !== last) { if (last != null) { writes = 0; stats.injectClock.reset() }; last = inj; if (capture != null) echo = EchoGate(rate) }
+                        if (inj !== last) { if (last != null) { writes = 0; stats.injectClock.reset(); stats.injectRate.reset() }; last = inj; if (capture != null) echo = EchoGate(rate) }
                         try { inj.write(s) } catch (e: Exception) { if (inject === inj) break else continue }
                         echo?.reference(s)
                         stats.upWrites++
                         val level = CallAudio.rms(s, s.size)
                         meter.add(level)
                         if (level >= UplinkCheck.SPEECH_RMS) stats.speechFrames++
-                        stats.injectClock.mark(System.nanoTime(), inj.playedFrames())
+                        inj.playedFrames().let { p -> val now = System.nanoTime(); stats.injectClock.mark(now, p); stats.injectRate.mark(now, p, inj.underruns()) }
                         if (++writes % 10 == 0) inj.queuedFrames().takeIf { it >= 0 }?.let { stats.queued(it * 1000 / rate) }
                         if (writes == 50) stats.startUnderruns = inj.underruns()   // the first second: the path starting up
                         if (writes >= 50) buf.noteUnderruns(inj.underruns())
@@ -781,11 +791,13 @@ object HelperMain {
                     // the next inject method tried (#104: a Xiaomi took `intercept` at ~14.8 kHz and the far end heard
                     // nothing, while `telephony_tx` carried the voice; the app then starts calls with the method that worked).
                     if (!slowSaid && !testLine && inj != null && CallForward.trustsTimestamp(inj.name) && activeForMs() >= 10_000) {
-                        val hz = stats.injectClock.hz()
+                        val hz = stats.injectRate.hz()
                         if (PathWatch.slowInject(hz, rate)) {
                             slowSaid = true
                             var text = PathWatch.slowText(inj.name, inj.routedTo(), hz, rate)
-                            if (switchInject(gen, "taken at about ${Math.round(hz)} Hz instead of $rate Hz")) text += "; trying the next inject method"
+                            // A method that carried the voice on this phone before stays; `policy_mix` is no way out (silent on a Galaxy A73).
+                            if (muteMemory == LocalMutes.Memory.OK) text += "; kept: it carried the iPhone's voice on this phone before"
+                            else if (switchInject(gen, "taken at about ${Math.round(hz)} Hz instead of $rate Hz", injectOrder.filter { it !in injectTried && it != "policy_mix" })) text += "; trying the next inject method"
                             ShellEnv.log("path: $text"); autoDiag("up-slow")
                             info(JSONObject().put("path", JSONObject().put("event", "up-slow").put("note", text)))
                         } else if (hz > 0) slowSaid = true
@@ -1100,7 +1112,7 @@ object HelperMain {
             /** Capture trims: how often the guard fired, and how often its estimate found nothing buffered to drop. */
             var trims = 0; var trimMisses = 0
             /** The capture's and the track's sample clocks against the monotonic clock (a real call: the modem's). */
-            val captureClock = ClockRate(); val injectClock = ClockRate()
+            val captureClock = ClockRate(); val injectClock = ClockRate(); val injectRate = InjectRate()
             @Volatile var startUnderruns = -1
             /** Injected frames with speech in them: none in a whole call means the iPhone sent only silence. */
             @Volatile var speechFrames = 0
@@ -1115,9 +1127,9 @@ object HelperMain {
             @Volatile var upWrites = 0
             /** How long the paths waited for the call's audio mode / the interception API, ms. */
             @Volatile var openWaitMs = -1L
-            fun reset() { speechFrames = 0; downSpeechSamples = 0; backlogSum = 0; backlogN = 0; backlogMax = 0; queuedSum = 0; queuedN = 0; queuedMax = 0; capDropped = 0; trims = 0; trimMisses = 0; captureClock.reset(); injectClock.reset(); startUnderruns = -1; upBeforeActive = 0; upWrites = 0; openWaitMs = -1 }
+            fun reset() { speechFrames = 0; downSpeechSamples = 0; backlogSum = 0; backlogN = 0; backlogMax = 0; queuedSum = 0; queuedN = 0; queuedMax = 0; capDropped = 0; trims = 0; trimMisses = 0; captureClock.reset(); injectClock.reset(); injectRate.reset(); startUnderruns = -1; upBeforeActive = 0; upWrites = 0; openWaitMs = -1 }
             /** The call became active: the uplink's figures count from here (dialing is no measure of the call's clock). */
-            fun activated() { injectClock.reset(); startUnderruns = -1; queuedSum = 0; queuedN = 0; queuedMax = 0 }
+            fun activated() { injectClock.reset(); injectRate.reset(); startUnderruns = -1; queuedSum = 0; queuedN = 0; queuedMax = 0 }
             fun trim(estimated: Int, dropped: Int) {
                 trims++; capDropped += dropped
                 if (dropped * 2 < estimated) trimMisses++
